@@ -150,7 +150,7 @@ export const products: Product[] = [
     type: 'Synthesizer plugin',
     tagline: 'Sound, reconstructed.',
     description:
-      'VANTA is a hybrid wavetable and additive synthesizer, built to be played and shaped: three oscillators with sample, granular and spectral modes, a deep filter, modulation you drag onto any knob, nine studio effects and 216 presets ready to go. And when you hear a sound you love, it can start from that too: drop it into the Sample Lab and VANTA rebuilds it as a patch you can play, showing you exactly how close it got.',
+      'VANTA is a hybrid wavetable and additive synthesizer, built to be played and shaped: three oscillators with sample, granular and spectral modes, a deep filter, modulation you drag onto any knob, ten studio effects and 216 presets ready to go. Substance reshapes any patch with three moves, Body, Edge and Mass, and Evolve plays you four new takes on the sound whenever you want somewhere new to go. And when you hear a sound you love, it can start from that too: drop it into the Sample Lab and VANTA rebuilds it as a patch you can play, showing you exactly how close it got.',
     price: 40,
     earlyAccess: 15,
     checkout: '',
@@ -160,8 +160,10 @@ export const products: Product[] = [
       'Three wavetable oscillators with unison and FM, plus sample, granular and spectral modes',
       'A sub, and noise in 11 textures or from your own recordings',
       '12 filter types, including ladder, comb and formant, with drive',
-      'Drag-and-drop modulation: four envelopes, four drawable LFOs, four macros, 107 destinations',
-      'Nine effects in a chain you can reorder, including Opto and OTT',
+      'Drag-and-drop modulation: four envelopes, six drawable LFOs, eight macros, 107 destinations',
+      'Substance: Body, Edge and Mass, three controls that reshape any patch at once',
+      'Evolve: four new takes on the current sound at a press, to keep, compare with the original or save',
+      'Ten effects in a chain you can reorder, including Opto, OTT, Dimension and a Resonator',
       'The Sample Lab: rebuild any sound as a playable patch, and see how close it got',
       'An Assistant that turns “warmer and wider” into measured, undoable changes',
       'VANTA Dynamics included: its opto compressor and OTT as an effect for any track',
@@ -195,12 +197,20 @@ export const products: Product[] = [
         title: 'Modulation you can see',
         text: 'Grab an envelope or an LFO and drop it on any knob. A ring shows how far it moves and a dot shows it moving, so you always know what’s going on. Every effect control can be modulated too.',
         points: [
-          'Four envelopes with draggable points and four drawable LFOs, including chaos and drift shapes',
+          'Four envelopes with draggable points and six drawable LFOs, including chaos and drift shapes',
           'Draw how velocity and the played note shape the sound',
-          'Four macros, a 16-slot matrix and 107 destinations, with a routing view of everything',
+          'Eight macros, a 16-slot matrix and 107 destinations, with a routing view of everything',
           'Undo and redo for every move',
         ],
         shot: 'shop/vanta/vanta-modulation.webp',
+      },
+      {
+        title: 'Substance and Evolve',
+        text: 'Two ways to change a sound without hunting for the right knob. Substance works on the whole patch at once: turn up Body, Edge or Mass and the sound grows fuller, sharper or heavier. Evolve is for when you want somewhere new to go: press it and VANTA makes four new takes on the sound you’re playing. Play each one, keep the take you like, go back to the original at any time, or save it as a preset of its own.',
+        points: [
+          'Substance: Body, Edge and Mass, on any patch, with one switch to bypass it',
+          'Evolve: four variations at a press, each one a click away from the original',
+        ],
       },
       {
         title: 'The Sample Lab',
@@ -215,7 +225,7 @@ export const products: Product[] = [
       },
       {
         title: 'Studio effects, and VANTA Dynamics',
-        text: 'Nine effects close the chain, in any order you drag them: distortion, chorus, delay, reverb, compressor, EQ, width, and two that are worth the price on their own. Opto is an analog-style optical compressor with a VU meter; OTT pushes quiet detail up and pulls peaks down across three bands. Both come as a separate plugin too, VANTA Dynamics, for any track in your session.',
+        text: 'Ten effects close the chain, in any order you drag them: distortion, chorus, delay, reverb, compressor and EQ, Dimension for width, depth and motion in space, a Resonator that rings like a physical object, and two that are worth the price on their own. Opto is an analog-style optical compressor with a VU meter; OTT pushes quiet detail up and pulls peaks down across three bands. Both come as a separate plugin too, VANTA Dynamics, for any track in your session.',
         shot: 'shop/vanta/vanta-fx.webp',
       },
       {
@@ -234,10 +244,10 @@ export const products: Product[] = [
     ],
     loop: { src: 'vanta/vanta-tour-v2-1280.mp4', poster: 'vanta/vanta-tour-v2-1280-poster.webp' },
     screenshots: [
-      { src: 'shop/vanta/vanta-synth.webp', caption: 'Three wavetable oscillators, a sub, noise and a deep filter.' },
+      { src: 'shop/vanta/vanta-synth.webp', caption: 'Three wavetable oscillators, a sub, noise, a deep filter, and Substance and Evolve.' },
       { src: 'shop/vanta/vanta-sample-lab.webp', caption: 'The Sample Lab: your sound rebuilt as a patch, measured dimension by dimension.' },
       { src: 'shop/vanta/vanta-modulation.webp', caption: 'Drag any source onto any knob: envelopes, drawable LFOs, macros.' },
-      { src: 'shop/vanta/vanta-fx.webp', caption: 'Nine effects in a chain you reorder, Opto and OTT included.' },
+      { src: 'shop/vanta/vanta-fx.webp', caption: 'Ten effects in a chain you reorder, Opto and OTT included.' },
       { src: 'shop/vanta/vanta-browser.webp', caption: '216 factory presets, searchable, with tags and favourites.' },
       { src: 'shop/vanta/vanta-about.webp', caption: 'VANTA by Vital Acoustica.' },
     ],
