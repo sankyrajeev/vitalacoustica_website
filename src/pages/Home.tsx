@@ -37,7 +37,7 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('
 /* 00 — The opening: the line, over VANTA's editor playing (the "clean" loop, made with room for it) */
 function Opening() {
   const [still] = useState(reducedMotion)
-  const poster = mediaUrl('vanta/vanta-banner-clean-poster-1920.webp')
+  const poster = mediaUrl('vanta/vanta-banner-v2-poster-1920.webp')
   return (
     <section className="home-hero" aria-labelledby="opening-title">
       <div className="home-hero__media" aria-hidden>
@@ -45,9 +45,9 @@ function Opening() {
           <img src={poster} alt="" />
         ) : (
           <video autoPlay muted loop playsInline preload="metadata" poster={poster}>
-            <source src={mediaUrl('vanta/vanta-banner-clean-1080.mp4')} type="video/mp4" media="(max-width: 900px)" />
-            <source src={mediaUrl('vanta/vanta-banner-clean-4k.webm')} type="video/webm" />
-            <source src={mediaUrl('vanta/vanta-banner-clean-4k.mp4')} type="video/mp4" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-1080.mp4')} type="video/mp4" media="(max-width: 900px)" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-4k.webm')} type="video/webm" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-4k.mp4')} type="video/mp4" />
           </video>
         )}
       </div>

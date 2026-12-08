@@ -49,7 +49,7 @@ export function VantaHero({ variant }: { variant: 'page' | 'band' }) {
     <section className={`vanta-hero vanta-hero--${variant}`} aria-labelledby={`vanta-hero-${variant}`}>
       <div className="vanta-hero__media" aria-hidden>
         {still ? (
-          <img src={mediaUrl('vanta/vanta-banner-clean-poster-1920.webp')} alt="" />
+          <img src={mediaUrl('vanta/vanta-banner-v2-poster-1920.webp')} alt="" />
         ) : (
           <video
             ref={video}
@@ -58,11 +58,11 @@ export function VantaHero({ variant }: { variant: 'page' | 'band' }) {
             loop
             playsInline
             preload={variant === 'page' ? 'metadata' : 'none'}
-            poster={mediaUrl('vanta/vanta-banner-clean-poster-1920.webp')}
+            poster={mediaUrl('vanta/vanta-banner-v2-poster-1920.webp')}
           >
-            <source src={mediaUrl('vanta/vanta-banner-clean-1080.mp4')} type="video/mp4" media="(max-width: 900px)" />
-            <source src={mediaUrl('vanta/vanta-banner-clean-4k.webm')} type="video/webm" />
-            <source src={mediaUrl('vanta/vanta-banner-clean-4k.mp4')} type="video/mp4" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-1080.mp4')} type="video/mp4" media="(max-width: 900px)" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-4k.webm')} type="video/webm" />
+            <source src={mediaUrl('vanta/vanta-banner-v2-4k.mp4')} type="video/mp4" />
           </video>
         )}
       </div>

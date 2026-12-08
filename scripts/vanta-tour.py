@@ -1,6 +1,6 @@
-# Renders public/media/vanta/vanta-tour-1280.mp4 (the looping tour beside VANTA on the homepage and the
+# Renders public/media/vanta/vanta-tour-v2-1280.mp4 (the looping tour beside VANTA on the homepage and the
 # Software page) from the screenshots in public/shop/vanta. Needs Pillow and ffmpeg:
-#   python3 scripts/vanta-tour.py public/shop/vanta public/media/vanta/vanta-tour-1280
+#   python3 scripts/vanta-tour.py public/shop/vanta public/media/vanta/vanta-tour-v2-1280
 # (it writes <out>.mp4 and <out>-poster.webp)
 # VANTA tour loop: four real screens, each drifting slowly in, then a short dip through black into
 # the next; the last dips back into the first, so the loop has no seam. Frames go straight to ffmpeg.
@@ -10,7 +10,7 @@ SRC = sys.argv[1]; OUT = sys.argv[2]
 W, H, FPS = 1280, 800, 30
 SCENE, FADE, ZOOM = 4.5, 0.9, 1.12
 scenes = [  # screen, where the zoom drifts toward (fractions of the frame)
-    ('sample-lab', (0.56, 0.56)),
+    ('synth', (0.32, 0.28)),
     ('fx', (0.45, 0.42)),
     ('modulation', (0.62, 0.42)),
     ('browser', (0.32, 0.40)),

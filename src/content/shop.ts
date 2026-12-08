@@ -232,7 +232,7 @@ export const products: Product[] = [
         text: 'No subscription and no cloud. Activate once and VANTA runs without the internet; your audio never leaves your computer. One licence works on two computers, and you can move it whenever you like.',
       },
     ],
-    loop: { src: 'vanta/vanta-tour-1280.mp4', poster: 'vanta/vanta-tour-poster-1280.webp' },
+    loop: { src: 'vanta/vanta-tour-v2-1280.mp4', poster: 'vanta/vanta-tour-v2-1280-poster.webp' },
     screenshots: [
       { src: 'shop/vanta/vanta-synth.webp', caption: 'Three wavetable oscillators, a sub, noise and a deep filter.' },
       { src: 'shop/vanta/vanta-sample-lab.webp', caption: 'The Sample Lab: your sound rebuilt as a patch, measured dimension by dimension.' },
