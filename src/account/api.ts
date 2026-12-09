@@ -143,6 +143,10 @@ export const api = {
     forget: (id: number) => request('/api/admin/chat/forget', { id }),
     dismiss: (id: number) => request('/api/admin/chat/dismiss', { id }),
     testEdition: () => request<{ sent: string; posts: number }>('/api/admin/newsletter/test', {}),
+    testInvite: () => request<{ sent: string }>('/api/admin/newsletter/invite/test', {}),
+    invite: () => request<LetterProgress>('/api/admin/newsletter/invite', {}),
+    testLetter: (l: LetterDraft) => request<{ sent: string }>('/api/admin/newsletter/letter/test', l),
+    sendLetter: (l: LetterDraft) => request<LetterProgress>('/api/admin/newsletter/letter', l),
   },
   notifyMe: (b: { product: string; email: string; detail: string; _gotcha: string }) => request('/api/notify', b),
   requestBeta: (b: { product: string; name: string; email: string; about: string; system: string; daw: string; _gotcha: string }) => request('/api/beta/request', b),
@@ -164,6 +168,12 @@ export function explain(error: string | undefined) {
       return 'Too many attempts. Please wait a little and try again.'
     case 'wrong_password':
       return 'Your current password isn’t right.'
+    case 'missing_text':
+      return 'Write a subject and a message.'
+    case 'invalid_button':
+      return 'A button needs both its words and a link starting with https://.'
+    case 'nobody':
+      return 'Everyone has been asked already.'
     case 'invalid_expiry':
       return 'Choose an end date in the future.'
     case 'link_expired':
@@ -182,7 +192,14 @@ export type NewsletterOverview = {
   subscribers: { active: number; pending: number; unsubscribed: number }
   editions: { id: string; subject: string; status: 'sending' | 'sent' | 'empty'; sent: number; created_at: number; finished_at: number | null; posts: number }[]
   dailyLimit: number
+  /** The founder's invitation to people who already know us. */
+  invite: { toAsk: number; groups: { beta: number; requests: number; accounts: number; launch: number }; invited: number; joined: number; sending: boolean }
+  audiences: { subscribers: number; beta: number }
+  letters: { id: number; kind: 'letter' | 'invite'; audience: string; subject: string; status: 'sending' | 'sent'; sent: number; created_at: number; finished_at: number | null }[]
 }
+
+export type LetterDraft = { audience: 'subscribers' | 'beta'; subject: string; body: string; buttonLabel: string; buttonUrl: string }
+export type LetterProgress = { id: number; sent: number; left: number }
 
 export type ChatLogRow = { id: number; asked_at: number; question: string; answer: string; unsure?: number; page: string | null }
 export type ChatOverview = {

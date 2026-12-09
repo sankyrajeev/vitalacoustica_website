@@ -11,11 +11,16 @@
 //   POST /api/admin/beta/decline      { id }
 //   GET  /api/admin/launch            how many wait for each product ("Tell me when it's out")
 //   POST /api/admin/launch/send       { product }: email them all that it's out
+//   GET  /api/admin/newsletter        subscribers, editions, the invitation and the founder's letters
+//   POST /api/admin/newsletter/invite        invites everyone who knows us to The Acoustica Edit
+//   POST /api/admin/newsletter/letter        { audience, subject, body, buttonLabel?, buttonUrl? }
+//   POST /api/admin/newsletter/{invite,letter}/test   the same, sent only to the signed-in admin
 
 import { accountReset, accountVerify, betaInvite, betaRequestReceived, launchAlertOut, launchAlertSaved, leaseReminder, licenceDelivery, licenceRevoked, type Mail } from '../emails.ts'
 import type { User } from './auth.ts'
 import { chatOverview, dismiss, forget, teach } from '../assistant/chat.ts'
 import { newsletterOverview, sendTestEdition } from '../newsletter.ts'
+import { lettersOverview, readLetter, sendTestInvite, sendTestLetter, startInvite, startLetter } from '../letters.ts'
 import { json, now, readJson, siteUrl, type AccountsEnv, type D1Database } from './db.ts'
 import { newLicenceKey, normaliseKey } from './licence.ts'
 import { brand, sendMail } from './mail.ts'
@@ -242,6 +247,31 @@ async function testEdition(request: Request, env: AccountsEnv, user: User) {
   }
 }
 
+/** The founder's letters and the invitation: a test to the admin, or the real thing. */
+async function letters(request: Request, env: AccountsEnv, db: D1Database, user: User, pathname: string) {
+  const site = siteUrl(env, request)
+  try {
+    if (pathname === '/api/admin/newsletter/invite/test') {
+      await sendTestInvite(env, user.email, site)
+      return json({ sent: user.email })
+    }
+    if (pathname === '/api/admin/newsletter/invite') {
+      const r = await startInvite(env, db)
+      return r ? json(r) : json({ error: 'nobody' }, 409)
+    }
+    const input = readLetter(await readJson(request))
+    if ('error' in input) return json(input, 400)
+    if (pathname === '/api/admin/newsletter/letter/test') {
+      await sendTestLetter(env, user.email, site, input.audience, input.letter)
+      return json({ sent: user.email })
+    }
+    return json(await startLetter(env, db, input.audience, input.letter))
+  } catch (e) {
+    console.error('letters', e)
+    return json({ error: 'unavailable' }, 503)
+  }
+}
+
 /** Turns a key off, and tells its owner by email (replies go to the beta address). */
 async function revoke(request: Request, env: AccountsEnv, db: D1Database) {
   const key = normaliseKey(String((await readJson<{ key?: string }>(request))?.key ?? ''))
@@ -272,7 +302,7 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
     if (pathname === '/api/admin/beta') return json({ testers: await testers(db) })
     if (pathname === '/api/admin/launch') return json({ alerts: await launchAlertCounts(db) })
     if (pathname === '/api/admin/status') return json(setupStatus(env))
-    if (pathname === '/api/admin/newsletter') return json(await newsletterOverview(env, db))
+    if (pathname === '/api/admin/newsletter') return json({ ...(await newsletterOverview(env, db)), ...(await lettersOverview(db)) })
     if (pathname === '/api/admin/chat') return json(await chatOverview(db))
     if (pathname === '/api/admin/beta/requests') {
       const status = ['pending', 'approved', 'declined'].includes(url.searchParams.get('status') || '') ? url.searchParams.get('status') : 'pending'
@@ -305,6 +335,7 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
     if (pathname === '/api/admin/launch/send') return sendLaunch(request, env, db)
     if (pathname === '/api/admin/test-email') return testEmail(request, env, user!)
     if (pathname === '/api/admin/newsletter/test') return testEdition(request, env, user!)
+    if (/^\/api\/admin\/newsletter\/(invite|letter)(\/test)?$/.test(pathname)) return letters(request, env, db, user!, pathname)
     if (pathname === '/api/admin/chat/teach') return teach(db, await readJson(request))
     if (pathname === '/api/admin/chat/forget') return forget(db, await readJson(request))
     if (pathname === '/api/admin/chat/dismiss') return dismiss(db, await readJson(request))

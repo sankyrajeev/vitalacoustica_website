@@ -335,7 +335,7 @@ const EDIT_NOTE = 'You’re receiving this because you subscribed to The Acousti
 export function newsletterConfirm(b: Brand, confirmUrl: string): Mail {
   const body = `${label('The Acoustica Edit')}
 ${headline('One click to confirm.')}
-${text('Thank you for signing up to The Acoustica Edit: once a week, the best of the week’s news in sound, light and visuals, with our newest guides from the Vital Acoustica Blog.')}
+${text('Thank you for signing up to The Acoustica Edit: once a week, the best of the week’s news in sound, light and visuals, with our newest guides from the Vital Acoustica Blog, and now and then a short letter from our founder.')}
 ${text('Please confirm that this is your address. Until you do, you won’t receive anything from us.')}
 ${button(confirmUrl, 'Confirm my subscription')}
 ${text('If you didn’t sign up, ignore this email: you won’t be added, and we won’t write again. The link works for seven days.')}
@@ -385,8 +385,9 @@ ${headline(esc(r.week))}
 ${text(`The week in sound, light and visuals, from the Vital Acoustica Blog. ${lead}`)}
 ${group('This week’s news', news)}
 ${group('From the blog', rest)}
-${button(`${b.site}/blog`, 'Read the blog', false)}`
-  const footnote = `${EDIT_NOTE} <a href="${r.unsubscribe}" style="color:${C.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; <a href="${b.site}/privacy" style="color:${C.soft};text-decoration:underline;">Privacy</a>`
+${button(`${b.site}/blog`, 'Read the blog', false)}
+${signoff()}`
+  const footnote = unsubscribeNote(b, r.unsubscribe)
   return {
     subject: `The Acoustica Edit: ${r.week}`,
     html: shell(b, `${lead} ${r.items[0]?.title ?? ''}`.trim(), body, footnote, false, 'none'),
@@ -397,6 +398,7 @@ ${button(`${b.site}/blog`, 'Read the blog', false)}`
       '',
       ...r.items.flatMap((i) => [`${i.title} (${i.category}, ${i.date})`, i.excerpt, i.url, '']),
       `The blog: ${b.site}/blog`,
+      ...SIGNOFF_TEXT,
       '',
       EDIT_NOTE,
       `Unsubscribe: ${r.unsubscribe}`,
@@ -405,6 +407,95 @@ ${button(`${b.site}/blog`, 'Read the blog', false)}`
 }
 
 /* ─────────────── Accounts ─────────────── */
+
+/** Who signs the letters, the invitation and every weekly edition. */
+export const FOUNDER = { name: 'Sankarsh Rajeev', role: 'Founder, Vital Acoustica' }
+
+function signoff() {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0;border-top:1px solid ${C.line};"><tr><td style="padding-top:20px;">
+<p style="margin:0 0 6px;font:italic 20px/1.3 ${SERIF};color:${C.ink};">${esc(FOUNDER.name)}</p>
+<p style="margin:0;font:600 10px ${SANS};letter-spacing:2px;text-transform:uppercase;color:${C.muted};">${esc(FOUNDER.role)}</p>
+</td></tr></table>`
+}
+const SIGNOFF_TEXT = ['', FOUNDER.name, FOUNDER.role]
+
+/** Paragraphs typed on the admin page: a blank line starts a new one; web addresses become links. */
+const paragraphs = (s: string) =>
+  s
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => text(para(p).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:${C.brass};">${u}</a>`)))
+    .join('\n')
+
+const unsubscribeNote = (b: Brand, unsubscribe: string) =>
+  `${EDIT_NOTE} <a href="${unsubscribe}" style="color:${C.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; <a href="${b.site}/privacy" style="color:${C.soft};text-decoration:underline;">Privacy</a>`
+
+const INVITE_NOTE = 'You’re receiving this one email because you’ve been in touch with Vital Acoustica: through the VANTA beta, an account on vitalacoustica.com, or by asking to hear when something is out.'
+
+/**
+ * The one-off invitation to The Acoustica Edit, from the founder, to people who already know us.
+ * Nobody is added unless they press the button.
+ */
+export function newsletterInvite(b: Brand, yesUrl: string): Mail {
+  const body = `${label('A note from the founder')}
+${headline('May I write to you once a week?')}
+${text('You’ve been in touch with Vital Acoustica already, through the VANTA beta, an account on our site, or by asking to hear when something is out. Thank you for that.')}
+${text('Every Monday we send The Acoustica Edit: the best of the week’s news in sound, light and visuals, our newest guides, and now and then a short letter from me about what we’re making.')}
+${text('I didn’t want to add you without asking. If you’d like it, press the button. If not, there’s nothing to do: you won’t be added, and I won’t ask again.')}
+${button(yesUrl, 'Yes, add me')}
+<p style="margin:8px 0 0;font:13px/1.6 ${SANS};color:${C.muted};">The button works for 30 days. Every edition has a one-click unsubscribe link. <a href="${b.site}/privacy" style="color:${C.soft};text-decoration:underline;">How we use your email</a></p>
+${signoff()}`
+  return {
+    subject: 'May I send you The Acoustica Edit?',
+    html: shell(b, 'Once a week, the best of the news in sound, light and visuals. Only if you’d like it.', body, INVITE_NOTE, false, 'none'),
+    text: plain([
+      'A note from the founder',
+      '',
+      'You’ve been in touch with Vital Acoustica already, through the VANTA beta, an account on our site, or by asking to hear when something is out. Thank you for that.',
+      '',
+      'Every Monday we send The Acoustica Edit: the best of the week’s news in sound, light and visuals, our newest guides, and now and then a short letter from me about what we’re making.',
+      '',
+      'I didn’t want to add you without asking. If you’d like it, open this link (it works for 30 days):',
+      yesUrl,
+      '',
+      'If not, there’s nothing to do: you won’t be added, and I won’t ask again.',
+      ...SIGNOFF_TEXT,
+      '',
+      INVITE_NOTE,
+      `How we use your email: ${b.site}/privacy`,
+    ]),
+  }
+}
+
+export type Letter = { subject: string; body: string; button?: { label: string; url: string } }
+
+/**
+ * A letter written on the admin page, signed by the founder: to The Acoustica Edit's subscribers
+ * (with their unsubscribe link), or to the VANTA beta testers (replies go to the beta address).
+ */
+export function founderLetter(b: Brand, l: Letter, to: { audience: 'subscribers'; unsubscribe: string } | { audience: 'beta' }): Mail {
+  const beta = to.audience === 'beta'
+  const note = beta ? 'You’re receiving this because you’re testing VANTA. Reply to this email to reach the beta team.' : EDIT_NOTE
+  const body = `${label(beta ? 'VANTA beta' : 'The Acoustica Edit')}
+${headline(esc(l.subject))}
+${paragraphs(l.body)}
+${l.button ? button(l.button.url, l.button.label) : ''}
+${signoff()}`
+  return {
+    subject: l.subject,
+    html: shell(b, l.body.trim().replace(/\s+/g, ' ').slice(0, 140), body, beta ? note : unsubscribeNote(b, to.unsubscribe), false, 'none'),
+    text: plain([
+      l.subject,
+      '',
+      l.body.trim(),
+      ...(l.button ? ['', `${l.button.label}: ${l.button.url}`] : []),
+      ...SIGNOFF_TEXT,
+      '',
+      note,
+      ...(to.audience === 'subscribers' ? [`Unsubscribe: ${to.unsubscribe}`] : []),
+    ]),
+  }
+}
 
 const ACCOUNT_NOTE = 'You’re receiving this because of your account on vitalacoustica.com.'
 

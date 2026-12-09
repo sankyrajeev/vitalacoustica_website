@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, test } from 'node:test'
 import type { D1Database, D1PreparedStatement } from '../server/accounts/db.ts'
 import { ensureSchema, resetSchemaCheck } from '../server/accounts/migrate.ts'
+import { lettersOverview, readLetter, runLetters, startInvite, startLetter } from '../server/letters.ts'
 import { confirm, isoWeek, runNewsletter, subscribe, unsubscribe, weekLabel, weekPosts, type NewsletterEnv, type Post } from '../server/newsletter.ts'
 
 function d1(): D1Database {
@@ -35,16 +36,16 @@ function d1(): D1Database {
 }
 
 const SITE = 'https://vitalacoustica.com'
-type Sent = { to: string; subject: string; text: string; headers?: Record<string, string> }
+type Sent = { to: string; subject: string; text: string; headers?: Record<string, string>; replyTo?: string }
 let sent: Sent[] = []
 let env: NewsletterEnv & { DB: D1Database }
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input)
   assert.equal(url, 'https://api.resend.com/emails/batch')
-  const list = JSON.parse(String(init?.body)) as { to: string[]; subject: string; text: string; headers?: Record<string, string> }[]
+  const list = JSON.parse(String(init?.body)) as { to: string[]; subject: string; text: string; headers?: Record<string, string>; reply_to?: string }[]
   assert.ok(list.length <= 100, 'Resend takes at most 100 emails per batch')
-  for (const m of list) sent.push({ to: m.to[0], subject: m.subject, text: m.text, headers: m.headers })
+  for (const m of list) sent.push({ to: m.to[0], subject: m.subject, text: m.text, headers: m.headers, replyTo: m.reply_to })
   return new Response(JSON.stringify({ data: list.map((_, i) => ({ id: String(i) })) }))
 }) as typeof fetch
 
@@ -205,4 +206,109 @@ test('unsubscribe: opening the link only asks; the button (or the mail app) unsu
   await signUp('leaving@example.com')
   assert.equal(await status('leaving@example.com'), 'pending')
   assert.equal((await unsubscribe(new Request(link, { method: 'POST' }), env)).status, 400)
+})
+
+/* ─────────────── The founder's invitation and letters ─────────────── */
+
+const SIGNED = /Sankarsh Rajeev\nFounder, Vital Acoustica/
+
+test('the weekly edition is signed by the founder', async () => {
+  await subscriber('reader@example.com')
+  await runNewsletter(env, env.DB, POSTS, MONDAY)
+  assert.match(sent[0].text, SIGNED)
+})
+
+async function knownPeople() {
+  const db = env.DB
+  await db.prepare("INSERT INTO users (id, email, email_verified, created_at) VALUES ('u1', 'account@example.com', 1, 0), ('u2', 'both@example.com', 1, 0)").run()
+  await db.prepare("INSERT INTO licences (key, product, email, edition, expires, created_at) VALUES ('K1', 'vanta', 'Tester@Example.com', 'Beta', '2099-01-01', 0), ('K2', 'vanta', 'both@example.com', 'Beta', '2099-01-01', 0), ('K3', 'vanta', 'old@example.com', 'Beta', '2000-01-01', 0)").run()
+  await db.prepare("INSERT INTO beta_requests (product, email, created_at) VALUES ('vanta', 'asked@example.com', 0)").run()
+  await db.prepare("INSERT INTO launch_alerts (product, email, created_at) VALUES ('orbit', 'waiting@example.com', 0), ('pixel-forge', 'waiting@example.com', 0)").run()
+}
+
+test('the invitation asks everyone who knows us once, and adds only those who say yes', async () => {
+  await knownPeople()
+  await subscriber('reader@example.com') // already on the list
+  await env.DB.prepare("INSERT INTO launch_alerts (product, email, created_at) VALUES ('orbit', 'reader@example.com', 0)").run()
+  await signUp('left@example.com') // unsubscribed: never asked again
+  await env.DB.prepare("UPDATE newsletter_subscribers SET status = 'unsubscribed' WHERE email = 'left@example.com'").run()
+  sent = []
+
+  const before = await lettersOverview(env.DB)
+  assert.equal(before.invite.toAsk, 6)
+  assert.deepEqual(before.invite.groups, { beta: 3, requests: 1, accounts: 2, launch: 1 })
+
+  const r = await startInvite(env, env.DB)
+  assert.deepEqual(r && { sent: r.sent, left: r.left }, { sent: 6, left: 0 })
+  assert.deepEqual(sent.map((m) => m.to).sort(), ['account@example.com', 'asked@example.com', 'both@example.com', 'old@example.com', 'tester@example.com', 'waiting@example.com'])
+  assert.match(sent[0].subject, /The Acoustica Edit/)
+  assert.match(sent[0].text, SIGNED)
+  // nobody is on the list until they press the button
+  assert.equal(await status('tester@example.com'), 'pending')
+  assert.equal((await lettersOverview(env.DB)).audiences.subscribers, 1)
+
+  // the button confirms them, even three weeks later
+  const mine = sent.find((m) => m.to === 'tester@example.com')
+  await env.DB.prepare('UPDATE newsletter_subscribers SET confirm_sent_at = confirm_sent_at - 21 * 86400').run()
+  assert.match(location(await confirm(new Request(linkIn(mine, '/api/newsletter/confirm')), env)), /edit=confirmed/)
+  assert.equal(await status('tester@example.com'), 'active')
+  const after = await lettersOverview(env.DB)
+  assert.deepEqual([after.invite.invited, after.invite.joined, after.invite.toAsk], [6, 1, 0])
+
+  // asking again asks nobody
+  sent = []
+  assert.equal(await startInvite(env, env.DB), null)
+  assert.equal(sent.length, 0)
+})
+
+test('a long invitation list goes over several days, sharing the allowance with the edition', async () => {
+  env.NEWSLETTER_DAILY_LIMIT = '4'
+  await knownPeople()
+  await subscriber('reader@example.com')
+  await runNewsletter(env, env.DB, POSTS, MONDAY) // one email today
+  sent = []
+  const r = await startInvite(env, env.DB, MONDAY)
+  assert.deepEqual(r && { sent: r.sent, left: r.left }, { sent: 3, left: 3 })
+  await runLetters(env, env.DB, MONDAY + 3600e3) // nothing left today
+  assert.equal(sent.length, 3)
+  await runLetters(env, env.DB, MONDAY + 86400e3)
+  assert.equal(sent.length, 6)
+  assert.equal(new Set(sent.map((m) => m.to)).size, 6, 'nobody twice')
+  assert.equal((await lettersOverview(env.DB)).letters[0].status, 'sent')
+})
+
+test('a letter to subscribers: signed, with their own unsubscribe link, to each once', async () => {
+  await subscriber('a@example.com')
+  await subscriber('b@example.com')
+  await signUp('pending@example.com')
+  sent = []
+  const input = readLetter({ audience: 'subscribers', subject: 'VANTA is out', body: 'Hello.\n\nIt took a while.', buttonLabel: 'Get it', buttonUrl: 'https://vitalacoustica.com/software/vanta' })
+  assert.ok(!('error' in input))
+  const r = await startLetter(env, env.DB, input.audience, input.letter)
+  assert.deepEqual({ sent: r.sent, left: r.left }, { sent: 2, left: 0 })
+  assert.deepEqual(sent.map((m) => m.to).sort(), ['a@example.com', 'b@example.com'])
+  assert.equal(sent[0].subject, 'VANTA is out')
+  assert.match(sent[0].text, /Get it: https:\/\/vitalacoustica.com\/software\/vanta/)
+  assert.match(sent[0].text, SIGNED)
+  assert.match(sent[0].headers?.['List-Unsubscribe'] ?? '', /\/api\/newsletter\/unsubscribe\?t=/)
+  await runLetters(env, env.DB)
+  assert.equal(sent.length, 2)
+})
+
+test('a letter to the beta testers reaches current testers only, and replies go to the beta address', async () => {
+  await knownPeople()
+  await env.DB.prepare("INSERT INTO licences (key, product, email, edition, revoked, created_at) VALUES ('K4', 'vanta', 'gone@example.com', 'Beta', 1, 0), ('K5', 'vanta', 'buyer@example.com', 'Full', 0, 0)").run()
+  const input = readLetter({ audience: 'beta', subject: 'Beta 7', body: 'New build.' })
+  assert.ok(!('error' in input))
+  await startLetter(env, env.DB, input.audience, input.letter)
+  assert.deepEqual(sent.map((m) => m.to).sort(), ['both@example.com', 'tester@example.com'])
+  assert.equal(sent[0].replyTo, 'beta@vitalacoustica.com')
+  assert.ok(!sent[0].headers, 'no newsletter unsubscribe on beta news')
+})
+
+test('a letter needs an audience, a subject, words, and a button with a real link', () => {
+  assert.deepEqual(readLetter({ audience: 'everyone', subject: 'a', body: 'b' }), { error: 'invalid_audience' })
+  assert.deepEqual(readLetter({ audience: 'beta', subject: ' ', body: 'b' }), { error: 'missing_text' })
+  assert.deepEqual(readLetter({ audience: 'beta', subject: 'a', body: 'b', buttonLabel: 'Go' }), { error: 'invalid_button' })
+  assert.deepEqual(readLetter({ audience: 'beta', subject: 'a', body: 'b', buttonLabel: 'Go', buttonUrl: 'javascript:alert(1)' }), { error: 'invalid_button' })
 })

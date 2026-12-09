@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, explain, type BetaRequest, type ChatOverview, type NewsletterOverview, type Report, type Tester } from '../account/api'
+import { api, explain, type BetaRequest, type ChatOverview, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
 import { Arrow } from '../components/ui'
@@ -530,6 +530,7 @@ function Newsletter() {
     setMsg(r.ok ? `Sent to ${r.data.sent}, with ${r.data.posts} ${r.data.posts === 1 ? 'post' : 'posts'}.` : 'Couldn’t send it. Check Resend’s Emails page for the error.')
   }
   if (!o) return <p className="muted">Loading…</p>
+  const reload = () => void api.admin.newsletter().then((r) => r.ok && setO(r.data))
   const { active, pending, unsubscribed } = o.subscribers
   return (
     <>
@@ -569,7 +570,173 @@ function Newsletter() {
           </table>
         </div>
       )}
+      <h3 className="admin__h3">Invite the people who already know us</h3>
+      <Invite o={o} onChange={reload} />
+      <h3 className="admin__h3">Write a letter</h3>
+      <WriteLetter o={o} onSent={reload} />
+      {o.letters.length > 0 && (
+        <div className="admin__scroll">
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>Letter</th>
+                <th>To</th>
+                <th>Sent to</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {o.letters.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    {l.kind === 'invite' ? 'The invitation' : l.subject}
+                    <br />
+                    <span className="muted admin__sub">{day(l.created_at)}</span>
+                  </td>
+                  <td>{AUDIENCE[l.audience as keyof typeof AUDIENCE] ?? l.audience}</td>
+                  <td>{l.sent}</td>
+                  <td>{l.status === 'sent' ? 'Sent' : 'Sending (finishes on the next days)'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
+  )
+}
+
+const AUDIENCE = { subscribers: 'Subscribers', beta: 'Beta testers', known: 'Everyone who knows us' } as const
+const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+
+/**
+ * The founder's one-off invitation to The Acoustica Edit, for beta testers, beta requests, account
+ * holders and launch sign-ups. Only those who press "Yes, add me" join; nobody is asked twice.
+ */
+function Invite({ o, onChange }: { o: NewsletterOverview; onChange: () => void }) {
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
+  const { toAsk, groups, invited, joined, sending } = o.invite
+
+  async function test() {
+    setBusy('test')
+    const r = await api.admin.testInvite()
+    setBusy('')
+    setMsg(r.ok ? `Test invitation sent to ${r.data.sent}. Its button goes nowhere: it isn’t a real one.` : 'Couldn’t send it. Check Resend’s Emails page for the error.')
+  }
+  async function send() {
+    if (!window.confirm(`Email the invitation to ${people(toAsk)}? Each is asked once; only those who press “Yes, add me” are added.`)) return
+    setBusy('send')
+    const r = await api.admin.invite()
+    setBusy('')
+    setMsg(r.ok ? `Invitation sent to ${people(r.data.sent)}${r.data.left ? `; ${r.data.left} more go out on the next days, within the daily allowance` : ''}.` : explain(r.data.error))
+    onChange()
+  }
+
+  return (
+    <>
+      <p className="muted">
+        A note from you asking whether they’d like The Acoustica Edit, with a “Yes, add me” button. Nobody is added unless they press it,
+        and nobody is asked twice: people already subscribed, waiting to confirm, asked before or unsubscribed are left out.
+      </p>
+      <p className="muted">
+        Not asked yet: <strong>{people(toAsk)}</strong> ({groups.beta} beta testers, {groups.requests} beta requests, {groups.accounts} accounts,{' '}
+        {groups.launch} launch sign-ups; someone in two groups is asked once).
+        {invited > 0 && ` Asked so far: ${invited}, of whom ${joined} said yes.`}
+      </p>
+      <div className="admin__test">
+        <button className="cta" type="button" onClick={test} disabled={!!busy}>
+          <span>{busy === 'test' ? 'Sending…' : 'Send me a test'}</span>
+        </button>
+        <button className="cta cta--primary" type="button" onClick={send} disabled={!!busy || (!toAsk && !sending)}>
+          <span>{busy === 'send' ? 'Sending…' : sending ? 'Send today’s share now' : toAsk ? `Invite ${people(toAsk)}` : 'Everyone has been asked'}</span>
+        </button>
+        {msg && <p className="muted admin__sub">{msg}</p>}
+      </div>
+    </>
+  )
+}
+
+const NO_LETTER: LetterDraft = { audience: 'subscribers', subject: '', body: '', buttonLabel: '', buttonUrl: '' }
+
+/** A letter from the founder to the newsletter's subscribers or the beta testers, signed with his name. */
+function WriteLetter({ o, onSent }: { o: NewsletterOverview; onSent: () => void }) {
+  const [l, setL] = useState<LetterDraft>(NO_LETTER)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null)
+  const set = (k: keyof LetterDraft) => (e: { target: { value: string } }) => setL({ ...l, [k]: e.target.value })
+  const count = o.audiences[l.audience]
+
+  async function test() {
+    setBusy('test')
+    const r = await api.admin.testLetter(l)
+    setBusy('')
+    setMsg(r.ok ? { tone: 'info', text: `Test sent to ${r.data.sent}. Nobody else got it.` } : { tone: 'error', text: explain(r.data.error) })
+  }
+  async function send(e: FormEvent) {
+    e.preventDefault()
+    if (!window.confirm(`Send “${l.subject}” to ${people(count)} (${AUDIENCE[l.audience].toLowerCase()})? This can’t be undone.`)) return
+    setBusy('send')
+    const r = await api.admin.sendLetter(l)
+    setBusy('')
+    if (!r.ok) return setMsg({ tone: 'error', text: explain(r.data.error) })
+    setMsg({ tone: 'info', text: `Sent to ${people(r.data.sent)}${r.data.left ? `; ${r.data.left} more go out on the next days, within the daily allowance` : ''}.` })
+    setL(NO_LETTER)
+    onSent()
+  }
+
+  return (
+    <form className="form account__form admin__issue" onSubmit={send}>
+      <p className="muted">
+        It goes out signed “Sankarsh Rajeev, Founder, Vital Acoustica”. Subscribers get their unsubscribe link with it; beta testers’
+        replies go to the beta address. It shares the daily allowance with the weekly edition, which goes first.
+      </p>
+      <div className="form__grid">
+        <label className="field">
+          <span>To</span>
+          <select value={l.audience} onChange={set('audience')}>
+            <option value="subscribers">Newsletter subscribers ({o.audiences.subscribers})</option>
+            <option value="beta">VANTA beta testers ({o.audiences.beta})</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Subject</span>
+          <input value={l.subject} onChange={set('subject')} maxLength={150} required />
+        </label>
+      </div>
+      <label className="field field--wide">
+        <span>
+          Message <em>a blank line starts a new paragraph; web addresses become links</em>
+        </span>
+        <textarea value={l.body} onChange={set('body')} rows={9} maxLength={8000} required />
+      </label>
+      <div className="form__grid">
+        <label className="field">
+          <span>
+            Button <em>optional</em>
+          </span>
+          <input value={l.buttonLabel} onChange={set('buttonLabel')} maxLength={40} placeholder="e.g. Try VANTA" />
+        </label>
+        <label className="field">
+          <span>Button link</span>
+          <input value={l.buttonUrl} onChange={set('buttonUrl')} type="url" placeholder="https://vitalacoustica.com/…" />
+        </label>
+      </div>
+      {msg && (
+        <p className={msg.tone === 'error' ? 'form__error' : 'notice account__notice'} role="status">
+          {msg.text}
+        </p>
+      )}
+      <div className="form__foot">
+        <button className="cta" type="button" onClick={test} disabled={!!busy || !l.subject.trim() || !l.body.trim()}>
+          <span>{busy === 'test' ? 'Sending…' : 'Send me a test'}</span>
+        </button>
+        <button className="cta cta--primary" type="submit" disabled={!!busy || !count}>
+          <span>{busy === 'send' ? 'Sending…' : `Send to ${people(count)}`}</span>
+          <Arrow />
+        </button>
+      </div>
+    </form>
   )
 }
 

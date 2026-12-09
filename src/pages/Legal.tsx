@@ -142,7 +142,7 @@ export function PrivacyPage() {
                 To run your account: sign you in, deliver and look after your licence keys and downloads, let you move a licence
                 between computers, and stop keys from being shared beyond their limit.
               </li>
-              <li>To send The Acoustica Edit, once a week, only if you have signed up and confirmed. Every edition has an unsubscribe link.</li>
+              <li>To send The Acoustica Edit, once a week, and now and then a short letter from our founder, only if you have signed up and confirmed. Every email has an unsubscribe link.</li>
               <li>To meet our legal obligations, including tax and accounting records.</li>
               <li>To keep this website secure and working.</li>
             </ul>

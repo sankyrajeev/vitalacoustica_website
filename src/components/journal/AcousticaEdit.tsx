@@ -115,7 +115,7 @@ export function AcousticaEdit() {
           </h2>
           <p className="edit__line">The week in sound, light and visuals.</p>
           <p className="muted edit__note">
-            Every Monday: the best of the week’s news from around the world, and our newest guides. Free, and one click to leave.
+            Every Monday: the best of the week’s news from around the world, our newest guides, and now and then a short letter from our founder. Free, and one click to leave.
           </p>
         </div>
 

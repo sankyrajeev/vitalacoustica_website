@@ -45,23 +45,25 @@ type Subscriber = {
   token: string
   status: 'pending' | 'active' | 'unsubscribed'
   confirm_sent_at: number | null
+  source: string | null
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const CONFIRM_DAYS = 7
+const INVITE_DAYS = 30 // the founder's invitation (server/letters.ts) waits longer for an answer
 const THROTTLE = 15 * 60
-const DAY = 86400
+export const DAY = 86400
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 
-const sender = (env: NewsletterEnv) => env.NEWSLETTER_FROM || env.ENQUIRY_FROM
-const canSend = (env: NewsletterEnv) => env.DEV_EMAIL_LOG === '1' || !!(env.RESEND_API_KEY && sender(env))
-const site = (env: NewsletterEnv, request?: Request) => (env.SITE_URL || (request ? new URL(request.url).origin : 'https://vitalacoustica.com')).replace(/\/$/, '')
-const seconds = (ms = Date.now()) => Math.floor(ms / 1000)
-const brand = (base: string) => ({ ...BRAND, site: base })
+export const sender = (env: NewsletterEnv) => env.NEWSLETTER_FROM || env.ENQUIRY_FROM
+export const canSend = (env: NewsletterEnv) => env.DEV_EMAIL_LOG === '1' || !!(env.RESEND_API_KEY && sender(env))
+export const site = (env: NewsletterEnv, request?: Request) => (env.SITE_URL || (request ? new URL(request.url).origin : 'https://vitalacoustica.com')).replace(/\/$/, '')
+export const seconds = (ms = Date.now()) => Math.floor(ms / 1000)
+export const brand = (base: string) => ({ ...BRAND, site: base })
 
-function newToken() {
+export function newToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -69,12 +71,12 @@ function newToken() {
     .replace(/=+$/, '')
 }
 
-const unsubscribeLink = (base: string, token: string) => `${base}/api/newsletter/unsubscribe?t=${encodeURIComponent(token)}`
+export const unsubscribeLink = (base: string, token: string) => `${base}/api/newsletter/unsubscribe?t=${encodeURIComponent(token)}`
 
-type Outgoing = { to: string; mail: Mail; unsubscribe?: string }
+type Outgoing = { to: string; mail: Mail; unsubscribe?: string; replyTo?: string }
 
 /** Sends up to 100 emails in one request (Resend's batch endpoint). */
-async function send(env: NewsletterEnv, list: Outgoing[]) {
+export async function send(env: NewsletterEnv, list: Outgoing[]) {
   if (!list.length) return
   if (env.DEV_EMAIL_LOG === '1') {
     for (const m of list) console.log(`[email to ${m.to}] ${m.mail.subject}\n${m.mail.text}`)
@@ -92,6 +94,7 @@ async function send(env: NewsletterEnv, list: Outgoing[]) {
         subject: m.mail.subject,
         html: m.mail.html,
         text: m.mail.text,
+        ...(m.replyTo ? { reply_to: m.replyTo } : {}),
         // the unsubscribe button mail apps show beside the sender (RFC 8058)
         ...(m.unsubscribe ? { headers: { 'List-Unsubscribe': `<${m.unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
       })),
@@ -100,7 +103,7 @@ async function send(env: NewsletterEnv, list: Outgoing[]) {
   if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`)
 }
 
-async function database(env: NewsletterEnv) {
+export async function database(env: NewsletterEnv) {
   if (!env.DB) return null
   await ensureSchema(env.DB)
   return env.DB
@@ -126,7 +129,7 @@ export async function subscribe(request: Request, env: NewsletterEnv): Promise<R
   try {
     const db = (await database(env))!
     const t = seconds()
-    const row = await db.prepare('SELECT email, token, status, confirm_sent_at FROM newsletter_subscribers WHERE email = ?').bind(email).first<Subscriber>()
+    const row = await db.prepare('SELECT email, token, status, confirm_sent_at, source FROM newsletter_subscribers WHERE email = ?').bind(email).first<Subscriber>()
     // already on the list, or a confirmation went a moment ago: nothing to send
     if (row?.status === 'active') return json({ status: 'pending' })
     if (row?.status === 'pending' && row.confirm_sent_at && t - row.confirm_sent_at < THROTTLE) return json({ status: 'pending' })
@@ -134,7 +137,7 @@ export async function subscribe(request: Request, env: NewsletterEnv): Promise<R
     let token = row?.token ?? newToken()
     if (!row) {
       await db
-        .prepare("INSERT INTO newsletter_subscribers (email, token, status, created_at, confirm_sent_at) VALUES (?, ?, 'pending', ?, ?)")
+        .prepare("INSERT INTO newsletter_subscribers (email, token, status, created_at, confirm_sent_at, source) VALUES (?, ?, 'pending', ?, ?, 'form')")
         .bind(email, token, t, t)
         .run()
     } else if (row.status === 'unsubscribed') {
@@ -160,7 +163,7 @@ const back = (base: string, state: string, token = '') =>
   Response.redirect(`${base}/blog?edit=${state}${token ? `&t=${encodeURIComponent(token)}` : ''}#the-acoustica-edit`, 303)
 
 const byToken = (db: D1Database, token: string) =>
-  db.prepare('SELECT email, token, status, confirm_sent_at FROM newsletter_subscribers WHERE token = ?').bind(token).first<Subscriber>()
+  db.prepare('SELECT email, token, status, confirm_sent_at, source FROM newsletter_subscribers WHERE token = ?').bind(token).first<Subscriber>()
 
 /** GET /api/newsletter/confirm */
 export async function confirm(request: Request, env: NewsletterEnv): Promise<Response> {
@@ -171,7 +174,8 @@ export async function confirm(request: Request, env: NewsletterEnv): Promise<Res
     if (!db) return back(base, 'error')
     const row = token ? await byToken(db, token) : null
     if (row?.status === 'active') return back(base, 'confirmed')
-    if (row?.status !== 'pending' || !row.confirm_sent_at || seconds() - row.confirm_sent_at > CONFIRM_DAYS * DAY) return back(base, 'expired')
+    const days = row?.source === 'invite' ? INVITE_DAYS : CONFIRM_DAYS
+    if (row?.status !== 'pending' || !row.confirm_sent_at || seconds() - row.confirm_sent_at > days * DAY) return back(base, 'expired')
     await db.prepare("UPDATE newsletter_subscribers SET status = 'active', confirmed_at = ? WHERE token = ?").bind(seconds(), token).run()
     return back(base, 'confirmed')
   } catch (err) {
@@ -250,7 +254,7 @@ type Stored = { label: string; posts: Post[] }
 export const editionMail = (base: string, stored: Stored, token: string) =>
   newsletterDigest(brand(base), { week: stored.label, items: digestItems(base, stored.posts), unsubscribe: unsubscribeLink(base, token) })
 
-const dailyLimit = (env: NewsletterEnv) => {
+export const dailyLimit = (env: NewsletterEnv) => {
   const n = Number(env.NEWSLETTER_DAILY_LIMIT)
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 80
 }
@@ -277,11 +281,9 @@ export async function runNewsletter(env: NewsletterEnv, db: D1Database, posts: P
   let sent = 0
   if (!canSend(env)) return { created, sent }
   const base = site(env)
-  const startOfDay = seconds(now) - (seconds(now) % DAY)
   const editions = (await db.prepare("SELECT id, items FROM newsletter_editions WHERE status = 'sending' ORDER BY created_at").all<{ id: string; items: string }>()).results
   for (const ed of editions) {
-    const today = (await db.prepare('SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE last_sent_at >= ?').bind(startOfDay).first<{ n: number }>())?.n ?? 0
-    const budget = dailyLimit(env) - today
+    const budget = dailyLimit(env) - (await sentToday(db, now))
     if (budget <= 0) break
     const stored = JSON.parse(ed.items) as Stored
     const due = (
@@ -310,6 +312,17 @@ export async function runNewsletter(env: NewsletterEnv, db: D1Database, posts: P
     if (!left) await db.prepare("UPDATE newsletter_editions SET status = 'sent', finished_at = ? WHERE id = ?").bind(seconds(now), ed.id).run()
   }
   return { created, sent }
+}
+
+/**
+ * How many newsletter emails went today (UTC): editions, the founder's letters and invitations.
+ * They share one daily allowance.
+ */
+export async function sentToday(db: D1Database, now = Date.now()) {
+  const start = seconds(now) - (seconds(now) % DAY)
+  const editions = (await db.prepare('SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE last_sent_at >= ?').bind(start).first<{ n: number }>())?.n ?? 0
+  const letters = (await db.prepare('SELECT COUNT(*) AS n FROM newsletter_letter_sends WHERE sent_at >= ?').bind(start).first<{ n: number }>())?.n ?? 0
+  return editions + letters
 }
 
 /* ─────────────── For the admin page ─────────────── */
