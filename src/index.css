@@ -10717,3 +10717,33 @@ img.cover--screen {
 .account__signin p {
   margin: 0;
 }
+
+/* the help form (/help and the account page) */
+.help {
+  display: grid;
+  gap: var(--s5);
+  max-width: 760px;
+}
+
+.help__aside {
+  margin: 0;
+}
+
+/* "Your beta has ended. Keep testing?" on the account page, the product page and /beta/continue */
+.continue-beta {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  margin-top: var(--s4);
+  padding: var(--s5);
+  border: var(--hair) solid var(--line-strong);
+  border-left: 2px solid var(--accent);
+}
+
+.continue-beta p {
+  margin: 0;
+}
+
+.continue-beta .field {
+  justify-self: stretch;
+}

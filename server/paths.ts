@@ -6,7 +6,7 @@ import { capabilities } from '../src/content/capabilities.ts'
 import { gear } from '../src/content/gear.ts'
 import { productPath, products } from '../src/content/shop.ts'
 
-const PAGES = ['/', '/story', '/equipment', '/software', '/live', '/shop', '/testimonials', '/blog', '/contact', '/careers', '/privacy', '/legal']
+const PAGES = ['/', '/story', '/equipment', '/software', '/live', '/shop', '/testimonials', '/blog', '/contact', '/careers', '/privacy', '/legal', '/help']
 
 export const sitePaths = () => [
   ...PAGES,

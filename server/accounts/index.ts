@@ -10,6 +10,7 @@ import { notifyMe } from './launch.ts'
 import { activate, deactivate, feedback, licencesFor, ping, removeDevice, validate } from './licences.ts'
 import { ensureSchema } from './migrate.ts'
 import { paddleWebhook } from './paddle.ts'
+import { askToContinue, continueInfo, help } from './support.ts'
 import { latestVersion, pluginLatest } from './updates.ts'
 
 export type { AccountsEnv } from './db.ts'
@@ -48,7 +49,7 @@ async function me(db: D1Database, user: User, admin: boolean) {
 export async function handleAccounts(request: Request, env: AccountsEnv): Promise<Response | null> {
   const { pathname } = new URL(request.url)
   const method = request.method
-  if (!pathname.startsWith('/api/account') && !pathname.startsWith('/api/licence') && !pathname.startsWith('/api/admin') && pathname !== '/api/notify' && pathname !== '/api/beta/request' && pathname !== '/api/pixelforge/v1/latest' && pathname !== '/api/paddle/webhook') return null
+  if (!pathname.startsWith('/api/account') && !pathname.startsWith('/api/licence') && !pathname.startsWith('/api/admin') && pathname !== '/api/notify' && pathname !== '/api/beta/request' && pathname !== '/api/help' && pathname !== '/api/beta/continue' && pathname !== '/api/pixelforge/v1/latest' && pathname !== '/api/paddle/webhook') return null
 
   if (pathname === '/api/licence/health') return json({ ok: true, configured: !!env.DB })
   // what the sign-in page can offer (it hides "Continue with Google" until Google sign-in is set up)
@@ -65,6 +66,12 @@ export async function handleAccounts(request: Request, env: AccountsEnv): Promis
     if (!sameOrigin(request, env)) return json({ error: 'forbidden' }, 403)
     return pathname === '/api/notify' ? notifyMe(request, env, env.DB) : requestBeta(request, env, env.DB)
   }
+  // the help form works before the database too (by email); signed in, it's from the account's address
+  if (pathname === '/api/help') {
+    if (method !== 'POST') return methodNotAllowed('POST')
+    if (!sameOrigin(request, env)) return json({ error: 'forbidden' }, 403)
+    return help(request, env, env.DB, env.DB ? await currentUser(env.DB, request) : null)
+  }
 
   const db = env.DB
   if (!db) return notConfigured()
@@ -73,7 +80,14 @@ export async function handleAccounts(request: Request, env: AccountsEnv): Promis
   if (pathname === '/api/licence/v1/activate') return method === 'POST' ? activate(request, env, db) : methodNotAllowed('POST')
   if (pathname === '/api/licence/v1/feedback') return method === 'POST' ? feedback(request, db) : methodNotAllowed('POST')
   if (pathname === '/api/licence/v1/ping') return method === 'POST' ? ping(request, db) : methodNotAllowed('POST')
-  if (pathname === '/api/licence/v1/validate') return method === 'POST' ? validate(request, db) : methodNotAllowed('POST')
+  if (pathname === '/api/licence/v1/validate') return method === 'POST' ? validate(request, env, db) : methodNotAllowed('POST')
+  // a tester whose beta ended asks to keep testing (from the email, the account page or the plugin)
+  if (pathname === '/api/beta/continue') {
+    if (method === 'GET') return continueInfo(request, db)
+    if (method !== 'POST') return methodNotAllowed('GET, POST')
+    if (!sameOrigin(request, env)) return json({ error: 'forbidden' }, 403)
+    return askToContinue(request, env, db)
+  }
   if (pathname === '/api/licence/v1/deactivate') return method === 'POST' ? deactivate(request, db) : methodNotAllowed('POST')
   if (pathname === '/api/paddle/webhook') return method === 'POST' ? paddleWebhook(request, env, db) : methodNotAllowed('POST')
 

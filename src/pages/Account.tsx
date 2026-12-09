@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type Rea
 import { MIN_PASSWORD, api, explain, type Licence, type Me, type Order } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
+import { ContinueBeta, HelpForm } from '../components/Support'
 import { Arrow } from '../components/ui'
 import { navigate, queryParam } from '../router'
 
 // Customer accounts: licence keys, the computers they're active on, downloads and orders.
 // The server side is server/accounts/ (docs/accounts.md).
+
+const today = () => new Date().toISOString().slice(0, 10)
 
 const NOTICES: Record<string, string> = {
   verified: 'Your email address is confirmed. Welcome.',
@@ -335,6 +338,9 @@ function LicenceCard({ l, onChange }: { l: Licence; onChange: () => void }) {
             )}
           </div>
           {l.download && <Downloads product={l.product} />}
+          {l.edition === 'Beta' && l.expires && l.expires < today() && (
+            <ContinueBeta licenceKey={l.key} product={l.name} expires={l.expires} asked={l.askedToContinue} />
+          )}
         </>
       )}
     </article>
@@ -462,6 +468,12 @@ function Dashboard({ me, notice, reload }: { me: Me; notice: string | null; relo
           <p className="muted account__small">Payments are handled by Paddle, our reseller: your receipts and invoices come from them by email.</p>
         </section>
       )}
+
+      <section className="account__section" id="help">
+        <h2 className="account__h">A problem or a question?</h2>
+        <p className="muted">Tell us here, and we’ll reply by email to {me.user.email}.</p>
+        <HelpForm me={me} page="/account" />
+      </section>
 
       <Settings me={me} />
     </div>

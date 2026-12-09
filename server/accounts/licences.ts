@@ -12,7 +12,8 @@
 // Also here: issuing keys for an order, and the account page's view of them.
 
 import { newLicenceKey, normaliseKey, parseEd25519Key, parseSigningKey, signLicence, signPf1 } from './licence.ts'
-import { clientIp, json, limited, now, readJson, type AccountsEnv, type D1Database } from './db.ts'
+import { clientIp, json, limited, now, readJson, siteUrl, type AccountsEnv, type D1Database } from './db.ts'
+import { continueLink } from './support.ts'
 import { PRODUCTS, isProduct, type ProductId } from './products.ts'
 
 type LicenceRow = { key: string; product: string; email: string; edition: string; max_devices: number; expires: string | null; revoked: number; owner: string | null }
@@ -37,7 +38,13 @@ export async function activate(request: Request, env: AccountsEnv, db: D1Databas
     : null
   if (!row) return json({ error: 'Unknown licence key.' }, 404)
   if (row.revoked) return json({ error: 'This licence key has been revoked. Contact support.' }, 403)
-  if (row.expires && row.expires < today()) return json({ error: 'This licence has expired.' }, 403)
+  if (row.expires && row.expires < today())
+    return json(
+      row.edition === 'Beta'
+        ? { error: 'This beta key has ended. Would you like to keep testing?', continue: continueLink(siteUrl(env, request), key) }
+        : { error: 'This licence has expired.' },
+      403,
+    )
   if (!machine || machine.length > 128) return json({ error: 'Missing computer ID.' }, 400)
   const product = isProduct(row.product) ? PRODUCTS[row.product] : null
   const secret = product ? (env as Record<string, string | undefined>)[product.signingKey] : undefined
@@ -139,6 +146,10 @@ export async function licencesFor(db: D1Database, userId: string) {
       .bind(userId)
       .all<{ key: string; product: string; edition: string; max_devices: number; expires: string | null; revoked: number; order_id: string | null; created_at: number }>()
   ).results
+  // beta keys whose tester has asked to keep testing
+  const asked = new Set(
+    (await db.prepare("SELECT x.key FROM beta_extensions x JOIN licences l ON l.key = x.key WHERE l.user_id = ? AND x.status = 'pending'").bind(userId).all<{ key: string }>()).results.map((r) => r.key),
+  )
   const devices = (
     await db
       .prepare('SELECT a.key, a.machine, a.machine_name, a.activated_at FROM activations a JOIN licences l ON l.key = a.key WHERE l.user_id = ? ORDER BY a.activated_at')
@@ -153,6 +164,7 @@ export async function licencesFor(db: D1Database, userId: string) {
     maxDevices: l.max_devices,
     expires: l.expires,
     revoked: !!l.revoked,
+    askedToContinue: asked.has(l.key),
     orderId: l.order_id,
     created: l.created_at,
     download: isProduct(l.product) && !!PRODUCTS[l.product].releases?.length && !l.revoked,
@@ -219,22 +231,26 @@ export async function ping(request: Request, db: D1Database) {
  *   200 {status: "active"}         valid, and this computer is one of its activations
  *   200 {status: "revoked"}        turned off: the app deletes its licence
  *   200 {status: "not_activated"}  valid, but not on this computer any more: the app deletes it
- *   200 {status: "expired"}        past its end date (informational)
+ *   200 {status: "expired"}        past its end date (informational); a beta key also gets
+ *                                  continue: the page where the tester asks to keep testing
+ *   Every 200 also carries expires (YYYY-MM-DD or null): after an extension the app re-activates
+ *   to get a licence with the new date.
  *   404 unknown key; anything else (400, 429, 5xx) the app treats as "no answer" and changes nothing
  */
-export async function validate(request: Request, db: D1Database) {
+export async function validate(request: Request, env: AccountsEnv, db: D1Database) {
   const body = await readJson<{ key?: string; machine?: string }>(request)
   const key = normaliseKey(String(body?.key ?? ''))
   const machine = String(body?.machine ?? '')
   if (!key || !machine || machine.length > 128) return json({ error: 'The request was not understood.' }, 400)
   if (await limited(db, `validate:${clientIp(request)}`, 120, 3600)) return json({ error: 'Too many requests. Try again later.' }, 429)
-  const row = await db.prepare('SELECT revoked, expires FROM licences WHERE key = ?').bind(key).first<{ revoked: number; expires: string | null }>()
+  const row = await db.prepare('SELECT revoked, expires, edition FROM licences WHERE key = ?').bind(key).first<{ revoked: number; expires: string | null; edition: string }>()
   if (!row) return json({ error: 'Unknown licence key.' }, 404)
-  if (row.revoked) return json({ status: 'revoked' })
+  if (row.revoked) return json({ status: 'revoked', expires: row.expires })
   const here = await db.prepare('SELECT 1 FROM activations WHERE key = ? AND machine = ?').bind(key, machine).first()
-  if (!here) return json({ status: 'not_activated' })
+  if (!here) return json({ status: 'not_activated', expires: row.expires })
   // the beta's last check-in counts as being seen
   await db.prepare('UPDATE pings SET last_seen = ? WHERE key = ? AND machine = ?').bind(now(), key, machine).run()
-  if (row.expires && row.expires < today()) return json({ status: 'expired' })
-  return json({ status: 'active' })
+  if (row.expires && row.expires < today())
+    return json({ status: 'expired', expires: row.expires, ...(row.edition === 'Beta' ? { continue: continueLink(siteUrl(env, request), key) } : {}) })
+  return json({ status: 'active', expires: row.expires })
 }

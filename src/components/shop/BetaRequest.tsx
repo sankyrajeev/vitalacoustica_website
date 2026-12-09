@@ -3,6 +3,7 @@ import { api, explain, type Licence, type Me } from '../../account/api'
 import type { Software } from '../../content/shop'
 import { queryParam, scrollToId } from '../../router'
 import { Link } from '../Link'
+import { ContinueBeta } from '../Support'
 import { Arrow } from '../ui'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -36,6 +37,18 @@ export function BetaRequest({ p }: { p: Software }) {
   if (!p.beta) return null
 
   const has = access(me, p.id)
+  // a tester whose beta key has ended: would they like to keep testing?
+  const ended = !has && me?.licences.find((l) => l.product === p.id && l.edition === 'Beta' && !l.revoked && l.expires && l.expires < today())
+  if (ended)
+    return (
+      <section id="beta-access" className="beta-request" aria-labelledby="beta-request-title">
+        <p className="label">Free beta</p>
+        <h2 id="beta-request-title" className="beta-request__title">
+          Your {p.name} beta has ended.
+        </h2>
+        <ContinueBeta licenceKey={ended.key} product={p.name} expires={ended.expires} asked={ended.askedToContinue} />
+      </section>
+    )
   if (has)
     return (
       <section id="beta-access" className="beta-request" aria-labelledby="beta-request-title">

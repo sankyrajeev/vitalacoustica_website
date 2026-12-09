@@ -298,12 +298,14 @@ export function metaFor(path: string, site: string): PageMeta | null {
     '/careers': ['Careers', 'Work with Vital Acoustica: crew, engineers and lighting designers.'],
     '/deck': ['Capability deck', 'Vital Acoustica at a glance: sound, lighting, visuals, production and installations.'],
     '/privacy': ['Privacy notice', 'How Vital Acoustica collects, uses and protects personal data.'],
+    '/help': ['Help', 'A problem or a question about Vital Acoustica software, your account or an order? Tell us here.'],
     '/legal': ['Legal information', 'Company details, terms of use, shop terms and the software refund policy.'],
     // not for search results
     '/account': ['Your account', 'Your licence keys, downloads and orders.', true],
     '/account/forgot': ['Forgotten password', 'Reset the password for your Vital Acoustica account.', true],
     '/account/reset': ['Choose a new password', 'Choose a new password for your Vital Acoustica account.', true],
     '/account/admin': ['Admin', 'Vital Acoustica admin.', true],
+    '/beta/continue': ['Keep testing?', 'Ask to keep testing after your beta has ended.', true],
     '/work': ['Selected work', 'Selected work by Vital Acoustica.', true],
   }
   if (simple[path]) {

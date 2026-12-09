@@ -24,6 +24,8 @@ export type Licence = {
   maxDevices: number
   expires: string | null
   revoked: boolean
+  /** a beta key whose tester has asked to keep testing */
+  askedToContinue?: boolean
   orderId: string | null
   created: number
   download: boolean
@@ -143,12 +145,20 @@ export const api = {
     forget: (id: number) => request('/api/admin/chat/forget', { id }),
     dismiss: (id: number) => request('/api/admin/chat/dismiss', { id }),
     testEdition: () => request<{ sent: string; posts: number }>('/api/admin/newsletter/test', {}),
+    help: (status: 'open' | 'done') => request<{ requests: HelpItem[] }>(`/api/admin/help?status=${status}`),
+    markHelp: (id: number, done: boolean) => request('/api/admin/help/mark', { id, done }),
+    extensions: () => request<{ extensions: Extension[] }>('/api/admin/beta/extensions'),
+    extend: (id: number, expires: string, message = '') => request<{ status: string; sent: boolean }>('/api/admin/beta/extend', { id, expires, message }),
+    declineExtension: (id: number) => request('/api/admin/beta/extend/decline', { id }),
     testInvite: () => request<{ sent: string }>('/api/admin/newsletter/invite/test', {}),
     invite: () => request<LetterProgress>('/api/admin/newsletter/invite', {}),
     testLetter: (l: LetterDraft) => request<{ sent: string }>('/api/admin/newsletter/letter/test', l),
     sendLetter: (l: LetterDraft) => request<LetterProgress>('/api/admin/newsletter/letter', l),
   },
   notifyMe: (b: { product: string; email: string; detail: string; _gotcha: string }) => request('/api/notify', b),
+  help: (b: { name: string; email: string; topic: string; product: string; message: string; page: string; _gotcha: string }) => request('/api/help', b),
+  continueInfo: (key: string) => request<{ product: string; expires: string | null; status: ContinueStatus }>(`/api/beta/continue?key=${encodeURIComponent(key)}`),
+  askToContinue: (key: string, note = '') => request<{ status: 'asked' }>('/api/beta/continue', { key, note }),
   requestBeta: (b: { product: string; name: string; email: string; about: string; system: string; daw: string; _gotcha: string }) => request('/api/beta/request', b),
   downloads: (product: string) => request<{ version?: string; files: { id: number; name: string; size: number }[]; note?: string }>(`/api/account/downloads?product=${encodeURIComponent(product)}`),
 }
@@ -163,7 +173,7 @@ export function explain(error: string | undefined) {
     case 'unverified':
       return 'Please confirm your email address first, with the link we emailed you. It can take a minute, and may be in your spam folder.'
     case 'email_failed':
-      return 'We couldn’t send the email just now. Please try again in a few minutes, or write to support@vitalacoustica.com.'
+      return 'We couldn’t send the email just now. Please try again in a few minutes, or tell us on the help form at vitalacoustica.com/help.'
     case 'rate_limited':
       return 'Too many attempts. Please wait a little and try again.'
     case 'wrong_password':
@@ -174,6 +184,8 @@ export function explain(error: string | undefined) {
       return 'A button needs both its words and a link starting with https://.'
     case 'nobody':
       return 'Everyone has been asked already.'
+    case 'still_active':
+      return 'Your beta is still running: there’s nothing to do yet.'
     case 'invalid_expiry':
       return 'Choose an end date in the future.'
     case 'link_expired':
@@ -197,6 +209,10 @@ export type NewsletterOverview = {
   audiences: { subscribers: number; beta: number }
   letters: { id: number; kind: 'letter' | 'invite'; audience: string; subject: string; status: 'sending' | 'sent'; sent: number; created_at: number; finished_at: number | null }[]
 }
+
+export type ContinueStatus = 'ended' | 'ending' | 'active' | 'asked' | 'revoked'
+export type HelpItem = { id: number; created_at: number; email: string; name: string | null; account: number; topic: string; product: string | null; message: string; page: string | null; status: 'open' | 'done'; done_at: number | null }
+export type Extension = { id: number; key: string; email: string; name: string | null; note: string | null; created_at: number; product: string; expires: string | null }
 
 export type LetterDraft = { audience: 'subscribers' | 'beta'; subject: string; body: string; buttonLabel: string; buttonUrl: string }
 export type LetterProgress = { id: number; sent: number; left: number }

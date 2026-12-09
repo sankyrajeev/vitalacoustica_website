@@ -11,12 +11,17 @@
 //   POST /api/admin/beta/decline      { id }
 //   GET  /api/admin/launch            how many wait for each product ("Tell me when it's out")
 //   POST /api/admin/launch/send       { product }: email them all that it's out
+//   GET  /api/admin/help              the help form's requests (?status=open|done)
+//   POST /api/admin/help/mark         { id, done }
+//   GET  /api/admin/beta/extensions   testers whose beta ended and who'd like to keep testing
+//   POST /api/admin/beta/extend       { id, expires, message? } → their key's new end date, and an email
+//   POST /api/admin/beta/extend/decline   { id }
 //   GET  /api/admin/newsletter        subscribers, editions, the invitation and the founder's letters
 //   POST /api/admin/newsletter/invite        invites everyone who knows us to The Acoustica Edit
 //   POST /api/admin/newsletter/letter        { audience, subject, body, buttonLabel?, buttonUrl? }
 //   POST /api/admin/newsletter/{invite,letter}/test   the same, sent only to the signed-in admin
 
-import { accountReset, accountVerify, betaInvite, betaRequestReceived, launchAlertOut, launchAlertSaved, leaseReminder, licenceDelivery, licenceRevoked, type Mail } from '../emails.ts'
+import { accountReset, accountVerify, betaEnded, betaExtended, betaInvite, betaRequestReceived, launchAlertOut, launchAlertSaved, leaseReminder, licenceDelivery, licenceRevoked, type Mail } from '../emails.ts'
 import type { User } from './auth.ts'
 import { chatOverview, dismiss, forget, teach } from '../assistant/chat.ts'
 import { newsletterOverview, sendTestEdition } from '../newsletter.ts'
@@ -27,6 +32,7 @@ import { brand, sendMail } from './mail.ts'
 import { launchAlertCounts, sendLaunch } from './launch.ts'
 import { PRODUCTS } from './products.ts'
 import { setupStatus } from './status.ts'
+import { approveExtension, declineExtension, extensionRequests, helpRequests, markHelp } from './support.ts'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -219,6 +225,9 @@ const SAMPLES: Record<string, (site: string) => Mail> = {
   'launch-signup': (site) => launchAlertSaved(brand(site), { product: 'ORBIT', detail: '', link: `${site}/software/orbit` }),
   'launch-out': (site) => launchAlertOut(brand(site), { product: 'ORBIT', detail: '', link: `${site}/software/orbit` }),
   'key-revoked': (site) => licenceRevoked(brand(site), { product: 'VANTA', name: 'Sample Tester', key: 'VNTA-SAMPL-EKEY2-NOTRE-AL234', beta: true }),
+  'beta-ended': (site) => betaEnded(brand(site), { product: 'VANTA', name: 'Sample Tester', ended: '31 January 2027', continueUrl: `${site}/beta/continue?key=VNTA-SAMPL-EKEY2-NOTRE-AL234` }),
+  'beta-extended': (site) =>
+    betaExtended(brand(site), { product: 'VANTA', name: 'Sample Tester', until: '31 March 2027', download: `${site}/account`, note: { text: 'Glad you want to keep going. The new Evolve button is worth a try.', from: 'Sankarsh' } }),
   'offline-reminder': (site) => leaseReminder(brand(site), { product: 'Pixel Forge', computer: 'Studio Mac', until: '26 November 2026', daysLeft: 14 }, `${site}/account`),
 }
 
@@ -304,6 +313,8 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
     if (pathname === '/api/admin/status') return json(setupStatus(env))
     if (pathname === '/api/admin/newsletter') return json({ ...(await newsletterOverview(env, db)), ...(await lettersOverview(db)) })
     if (pathname === '/api/admin/chat') return json(await chatOverview(db))
+    if (pathname === '/api/admin/help') return json({ requests: await helpRequests(db, url.searchParams.get('status') === 'done' ? 'done' : 'open') })
+    if (pathname === '/api/admin/beta/extensions') return json({ extensions: await extensionRequests(db) })
     if (pathname === '/api/admin/beta/requests') {
       const status = ['pending', 'approved', 'declined'].includes(url.searchParams.get('status') || '') ? url.searchParams.get('status') : 'pending'
       const rows = (await db.prepare('SELECT * FROM beta_requests WHERE status = ? ORDER BY created_at DESC LIMIT 300').bind(status).all<BetaRequest>()).results
@@ -332,6 +343,17 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
     if (pathname === '/api/admin/beta/resend') return resendInvite(request, env, db, user!)
     if (pathname === '/api/admin/beta/approve') return approve(request, env, db, user!)
     if (pathname === '/api/admin/beta/decline') return decline(request, db)
+    if (pathname === '/api/admin/help/mark') {
+      const b = await readJson<{ id?: number; done?: boolean }>(request)
+      return markHelp(db, Number(b?.id), b?.done !== false)
+    }
+    if (pathname === '/api/admin/beta/extend') {
+      const b = await readJson<{ id?: number; expires?: string; message?: string }>(request)
+      const expires = (b?.expires || '').trim()
+      if (!validExpiry(expires)) return json({ error: 'invalid_expiry' }, 400)
+      return approveExtension(env, db, siteUrl(env, request), Number(b?.id), expires, noteFrom(b?.message, user!))
+    }
+    if (pathname === '/api/admin/beta/extend/decline') return declineExtension(db, Number((await readJson<{ id?: number }>(request))?.id))
     if (pathname === '/api/admin/launch/send') return sendLaunch(request, env, db)
     if (pathname === '/api/admin/test-email') return testEmail(request, env, user!)
     if (pathname === '/api/admin/newsletter/test') return testEdition(request, env, user!)

@@ -18,6 +18,8 @@ const AccountPage = lazy(() => import('./pages/Account').then((m) => ({ default:
 const ForgotPage = lazy(() => import('./pages/Account').then((m) => ({ default: m.ForgotPage })))
 const ResetPage = lazy(() => import('./pages/Account').then((m) => ({ default: m.ResetPage })))
 const AdminPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AdminPage })))
+const HelpPage = lazy(() => import('./pages/Support').then((m) => ({ default: m.HelpPage })))
+const ContinueBetaPage = lazy(() => import('./pages/Support').then((m) => ({ default: m.ContinueBetaPage })))
 const CapabilitiesIndex = lazy(() => import('./pages/Capabilities').then((m) => ({ default: m.CapabilitiesIndex })))
 const CapabilityPage = lazy(() => import('./pages/Capabilities').then((m) => ({ default: m.CapabilityPage })))
 const LegalPage = lazy(() => import('./pages/Legal').then((m) => ({ default: m.LegalPage })))
@@ -76,6 +78,8 @@ function resolve(path: string): Resolved {
   if (path === '/account/forgot') return { title: 'Forgotten password', page: <ForgotPage /> }
   if (path === '/account/admin') return { title: 'Admin', page: <AdminPage /> }
   if (path === '/account/reset') return { title: 'Choose a new password', page: <ResetPage /> }
+  if (path === '/help') return { title: 'Help', page: <HelpPage /> }
+  if (path === '/beta/continue') return { title: 'Keep testing?', page: <ContinueBetaPage /> }
   if (path === '/privacy') return { title: 'Privacy notice', page: <PrivacyPage /> }
   if (path === '/legal') return { title: 'Legal information', page: <LegalPage /> }
   return { title: 'Not found', page: <NotFoundPage /> }

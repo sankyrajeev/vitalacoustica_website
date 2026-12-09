@@ -156,6 +156,12 @@ Products not on sale yet show "Launching soon" and an email field. People who si
 - On the admin page, **Waiting for launch** shows how many are waiting for each product.
 - Once a product is on sale, press **Tell them it's out**. Everyone waiting gets one email with a link to it, and is marked as told.
 
+### The help form
+
+`vitalacoustica.com/help` (also at the bottom of the account page) is where customers and testers report a problem or ask a question. Customer emails link to it; replying to them still reaches you too.
+- Each one is saved under **Help requests** on the admin page, and emailed to `ADMIN_EMAILS` (or the enquiry inbox) with Reply-To set to the person, so replying answers them.
+- Press **Mark as done** once you've answered. When someone is signed in, it comes from their account's address.
+
 ### Beta testing (VANTA)
 
 The website is VANTA's only licence server, betas included. Beta builds also send feedback, crash reports and a check-in to the website. You manage all of it on the **admin page**, at `vitalacoustica.com/account/admin`.
@@ -189,6 +195,12 @@ Which products have an open beta is set in `server/accounts/beta.ts` (`OPEN_BETA
 - one computer only;
 - the end date is written into the signed licence;
 - after the end date, activation is refused.
+
+**When a beta ends.** The day after a beta key's end date, the daily job emails its tester once (only for betas that ended in the last 30 days), asking whether they'd like to keep testing.
+- The button in that email opens `vitalacoustica.com/beta/continue?key=…`. The same "keep testing?" panel shows on their account page and on VANTA's page when they're signed in.
+- VANTA learns the same link from the licence server: when a beta key has ended, `POST /api/licence/v1/validate` answers `{status: "expired", expires, continue: "<link>"}`, and a refused activation answers `403 {error, continue: "<link>"}`. VANTA should show "Your beta has ended. Keep testing?" with a button that opens that link.
+- Saying yes puts them under **Requests to keep testing** on the admin page, and emails `ADMIN_EMAILS`. Choose a new end date and press **Extend**: their key's end date changes and they get an email. **Decline** sends nothing.
+- After an extension, `validate` answers `{status: "active", expires: "<new date>"}`. The licence file VANTA holds still has the old date, so VANTA should activate again with the same key (no new key, nothing to reinstall) to get a licence with the new date.
 
 **Downloads for testers.** A tester signs in, or creates an account, with the email address the key was sent to. The key appears in their account with a Download button.
 - That button lists the files of the latest GitHub Release of `vitalacoustica/vanta_vitalacoustica` (or, until the repository has moved there, `sankyrajeev/vanta_vitalacoustica`).

@@ -50,6 +50,12 @@ const wa = (digits: string, text: string) => `https://wa.me/${digits}?text=${enc
 
 /* ─────────────── building blocks ─────────────── */
 
+/** Where customers go with a problem or a question: the help form (replies to our emails still reach us too). */
+const helpUrl = (b: Brand) => `${b.site}/help`
+const helpLine = (b: Brand, lead = 'A problem or a question?') =>
+  `<p style="margin:20px 0 0;font:14px/1.6 ${SANS};color:${C.soft};">${esc(lead)} <a href="${helpUrl(b)}" style="color:${C.brass};">Tell us on our help form</a>, or reply to this email.</p>`
+const helpText = (b: Brand, lead = 'A problem or a question?') => `${lead} Tell us on our help form: ${helpUrl(b)} (or reply to this email).`
+
 /**
  * The design is dark in every mode. Some apps (Gmail and Outlook in dark mode) recolour emails by
  * inverting their background colours, which turns a dark email light; a background image, even a
@@ -564,11 +570,12 @@ ${headline('Your licence keys.')}
 ${text(`Thank you for your order. Install the software, open it, and paste your key when it asks to activate. ${deviceRule(keys)}, and you can move it from your account.`)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;border-top:1px solid ${C.line};">${rows}</table>
 ${text('Your keys, downloads and order history are always in your account. Sign in with this email address; if you don’t have an account yet, create one with this address and everything will be there.')}
-${button(accountLink, 'Open my account')}`
+${button(accountLink, 'Open my account')}
+${helpLine(b)}`
   return {
     subject: 'Your Vital Acoustica licence keys',
     html: shell(b, 'Your licence keys and downloads are ready.', body, 'You’re receiving this because you bought software from vitalacoustica.com. Keep this email: it has your licence keys.', false, 'none'),
-    text: plain(['Thank you for your order. Your licence keys:', ...keys.map((k) => `${k.product}: ${k.key}`), '', `Your account: ${accountLink}`]),
+    text: plain(['Thank you for your order. Your licence keys:', ...keys.map((k) => `${k.product}: ${k.key}`), '', `Your account: ${accountLink}`, '', helpText(b)]),
   }
 }
 
@@ -582,7 +589,8 @@ export function leaseReminder(b: Brand, r: { product: string; computer: string; 
 ${headline(`Connect ${esc(r.computer)} to the internet.`)}
 ${text(`${esc(r.product)} on ${esc(r.computer)} hasn’t been online for a while. It confirms its licence with us whenever it’s connected, and it needs to do that ${when} (by ${esc(r.until)}). If it doesn’t, ${esc(r.product)} keeps running but stops sending to your lights until it’s back online.`)}
 ${text('Just open it on that computer with an internet connection; nothing else to do. If you no longer use that computer, remove it in your account so you can activate another one.')}
-${button(accountLink, 'Open my account')}`
+${button(accountLink, 'Open my account')}
+${helpLine(b)}`
   return {
     subject: `${r.product} on ${r.computer} needs to go online ${when}`,
     html: shell(b, `Open ${r.product} on ${r.computer} with an internet connection by ${r.until}.`, body, 'You’re receiving this because you own a licence for software from vitalacoustica.com.', false, HEROES.pixelForge),
@@ -591,6 +599,8 @@ ${button(accountLink, 'Open my account')}`
       `If it doesn't, ${r.product} keeps running but stops sending to your lights until it's back online.`,
       '',
       `Your account: ${accountLink}`,
+      '',
+      helpText(b),
     ]),
   }
 }
@@ -637,7 +647,8 @@ ${label('What we’d love you to try')}
 <img src="${b.site}/email/vanta-sample-lab.jpg" width="536" alt="VANTA's Sample Lab rebuilding a sound and measuring how close it got" style="display:block;width:100%;max-width:536px;height:auto;margin:0 0 18px;border:1px solid ${C.line};border-radius:8px;color:${C.muted};font:13px ${SANS};">
 ${list(tries)}
 ${label('Sending feedback')}
-${text(`The quickest way is the Send feedback button at the top of ${esc(r.product)}’s window. It attaches diagnostic logs for us, never your audio or personal files. If ${esc(r.product)} ever closes unexpectedly, it offers to send a crash report next time it opens. You can also just reply to this email.`)}
+${text(`The quickest way is the Send feedback button at the top of ${esc(r.product)}’s window. It attaches diagnostic logs for us, never your audio or personal files. If ${esc(r.product)} ever closes unexpectedly, it offers to send a crash report next time it opens.`)}
+${helpLine(b)}
 ${text('Everything here is confidential until release: please don’t post screenshots, recordings or the installer publicly yet. Your feedback shapes the 1.0 release.')}`
   return {
     subject: `Your ${r.product} beta key`,
@@ -655,7 +666,8 @@ ${text('Everything here is confidential until release: please don’t post scree
       ...steps.map((s, i) => `${i + 1}. ${s}`),
       ...(r.guide ? ['', `Install guide and manual: ${r.guide}`] : []),
       '',
-      `Send feedback with the Send feedback button in ${r.product}, or reply to this email.`,
+      `Send feedback with the Send feedback button in ${r.product}.`,
+      helpText(b),
       'Everything here is confidential until release.',
     ]),
   }
@@ -673,7 +685,7 @@ export function licenceRevoked(b: Brand, r: { product: string; name: string; key
 ${headline(`Your ${esc(what)} has been turned off.`)}
 ${text(`${r.name ? `Hi ${esc(first(r.name))}, we` : 'We'}’ve turned off the ${esc(what)} ending in <strong>${esc(ending)}</strong>${why}. ${esc(r.product)} will stop working with it the next time it checks in, and it can’t be activated again.`)}
 ${r.beta ? text(`Thank you for the time you gave to testing ${esc(r.product)}: it has helped shape the release.`) : ''}
-${text('If you think this is a mistake, or have a question, just reply to this email.')}`
+${helpLine(b, 'Think this is a mistake, or have a question?')}`
   return {
     subject: `Your ${what} has been turned off`,
     html: shell(b, `Your ${what} has been turned off.`, body, `You’re receiving this because a ${what} was issued to this address.`, false, 'none'),
@@ -683,7 +695,7 @@ ${text('If you think this is a mistake, or have a question, just reply to this e
       `We’ve turned off the ${what} ending in ${ending}${why}. ${r.product} will stop working with it the next time it checks in, and it can’t be activated again.`,
       r.beta && `Thank you for the time you gave to testing ${r.product}.`,
       '',
-      'If you think this is a mistake, or have a question, just reply to this email.',
+      helpText(b, 'Think this is a mistake, or have a question?'),
     ]),
   }
 }
@@ -693,13 +705,16 @@ export function betaRequestReceived(b: Brand, r: { product: string; name: string
   const body = `${label('Beta request')}
 ${headline(`Thanks${r.name ? `, ${esc(first(r.name))}` : ''}. We’ve got your request.`)}
 ${text(`We’re choosing the first ${esc(r.product)} testers by hand, so it may take a few days. If you’re in, you’ll get an email with your beta key and the download. Testing is free.`)}
-${text('Nothing to do until then. If you have a question, just reply to this email.')}`
+${text('Nothing to do until then.')}
+${helpLine(b, 'Have a question?')}`
   return {
     subject: `Your ${r.product} beta request`,
     html: shell(b, `We’ve got your request to test ${r.product}.`, body, `You’re receiving this because you asked to test ${r.product} on vitalacoustica.com.`, false, HEROES.vanta),
     text: plain([
       `Thanks${r.name ? `, ${first(r.name)}` : ''}. We've got your request to test ${r.product}.`,
       "We're choosing the first testers by hand, so it may take a few days. If you're in, you'll get an email with your beta key and the download. Testing is free.",
+      '',
+      helpText(b, 'Have a question?'),
     ]),
   }
 }
@@ -775,5 +790,94 @@ ${text(`${r.detail ? `Option: ${esc(r.detail)}. ` : ''}The website’s database 
     subject: `Launch list: ${r.product} · ${r.email}`,
     html: shell(b, `${r.email} signed up for ${r.product}.`, body, 'Sent to Vital Acoustica’s team.', false, 'none'),
     text: plain([`${r.email} wants to hear when ${r.product} is out.${r.detail ? ` (${r.detail})` : ''}`, "The website's database isn't set up yet, so this sign-up is only in this email."]),
+  }
+}
+
+/* ─────────────── Help requests ─────────────── */
+
+export type HelpRequest = { name: string; email: string; topic: string; product: string; message: string; page: string; account: boolean }
+
+/** To the team: someone filled in the help form. Replying answers them directly. */
+export function helpForTeam(b: Brand, r: HelpRequest, adminLink: string): Mail {
+  const body = `${label('Help form')}
+${headline(`${esc(r.topic)}${r.product ? `: ${esc(r.product)}` : ''}`)}
+${quote(r.message)}
+${facts([
+  ['From', `${r.name ? `${r.name} · ` : ''}${r.email}${r.account ? ' (signed in)' : ''}`],
+  ['Sent from', r.page],
+])}
+${button(adminLink, 'Open the admin page', false)}`
+  return {
+    subject: `Help: ${r.topic}${r.product ? ` · ${r.product}` : ''} · ${r.name || r.email}`,
+    html: shell(b, r.message.slice(0, 140), body, 'Sent to Vital Acoustica’s team. Reply to this email to answer them directly.', false, 'none'),
+    text: plain([`${r.topic}${r.product ? ` (${r.product})` : ''} from ${r.name ? `${r.name} ` : ''}<${r.email}>`, '', r.message, '', r.page && `Sent from: ${r.page}`, '', `Admin page: ${adminLink}`]),
+  }
+}
+
+/* ─────────────── When a beta ends ─────────────── */
+
+/** To a tester the day after their beta key ends: would they like to keep testing? */
+export function betaEnded(b: Brand, r: { product: string; name: string; ended: string; continueUrl: string }): Mail {
+  const body = `${label('Beta access')}
+${headline(`Your ${esc(r.product)} beta has ended${r.name ? `, ${esc(first(r.name))}` : ''}.`)}
+${text(`Your beta key ran until ${esc(r.ended)}, so ${esc(r.product)} has stopped working with it. Thank you for the time you’ve given to testing: it has helped shape the release.`)}
+${text(`Would you like to keep testing? Press the button and tell us. We’ll extend your key and email you when it’s done: you keep the same key, and there’s nothing to reinstall.`)}
+${button(r.continueUrl, 'Yes, I’d like to continue')}
+${text('If you’d rather stop here, there’s nothing to do.')}
+${helpLine(b, 'Something went wrong, or a question?')}`
+  return {
+    subject: `Your ${r.product} beta has ended. Keep testing?`,
+    html: shell(b, `Would you like to keep testing ${r.product}?`, body, `You’re receiving this because you were testing ${r.product}. This is the only email about your beta ending.`, false, 'none'),
+    text: plain([
+      `Your ${r.product} beta has ended.`,
+      '',
+      `Your beta key ran until ${r.ended}. Thank you for the time you've given to testing.`,
+      '',
+      `Would you like to keep testing? Tell us here, and we'll extend your key: ${r.continueUrl}`,
+      '',
+      "If you'd rather stop here, there's nothing to do.",
+      helpText(b, 'Something went wrong, or a question?'),
+    ]),
+  }
+}
+
+/** To a tester: their key has been extended. */
+export function betaExtended(b: Brand, r: { product: string; name: string; until: string; download: string; note?: { text: string; from: string } }): Mail {
+  const body = `${label('Beta access')}
+${headline(`You’re testing ${esc(r.product)} until ${esc(r.until)}.`)}
+${r.note ? personalNote(r.note) : ''}
+${text(`${r.name ? `Thanks, ${esc(first(r.name))}. ` : ''}We’ve extended your beta key. Open ${esc(r.product)} with an internet connection; if it asks, activate it again with the same key. The newest beta build is in your account.`)}
+${button(r.download, 'Open my account')}
+${helpLine(b)}`
+  return {
+    subject: `Your ${r.product} beta is extended until ${r.until}`,
+    html: shell(b, `Your ${r.product} beta key works until ${r.until}.`, body, `You’re receiving this because you asked to keep testing ${r.product}.`, false, 'none'),
+    text: plain([
+      `Your ${r.product} beta is extended until ${r.until}.`,
+      '',
+      ...(r.note ? [`A note from ${r.note.from}:`, r.note.text, `— ${r.note.from}`, ''] : []),
+      `Open ${r.product} with an internet connection; if it asks, activate it again with the same key.`,
+      `The newest beta build: ${r.download}`,
+      '',
+      helpText(b),
+    ]),
+  }
+}
+
+/** To the team: a tester whose beta ended would like to continue. */
+export function betaExtensionAdmin(b: Brand, r: { product: string; email: string; name: string; ended: string; note: string }, adminLink: string): Mail {
+  const body = `${label('Keep testing')}
+${headline(`${esc(r.name || r.email)} would like to keep testing ${esc(r.product)}.`)}
+${r.note ? quote(r.note) : ''}
+${facts([
+  ['Tester', `${r.name ? `${r.name} · ` : ''}${r.email}`],
+  ['Beta ended', r.ended],
+])}
+${text('Choose a new end date and approve it on the admin page: they get an email, and their key works again.')}
+${button(adminLink, 'Open the admin page')}`
+  return {
+    subject: `Keep testing: ${r.product} · ${r.name || r.email}`,
+    html: shell(b, `${r.email} would like to keep testing ${r.product}.`, body, 'Sent to Vital Acoustica’s team.', false, 'none'),
+    text: plain([`${r.name || r.email} <${r.email}> would like to keep testing ${r.product} (ended ${r.ended}).`, r.note && `Note: ${r.note}`, '', `Approve it on the admin page: ${adminLink}`]),
   }
 }

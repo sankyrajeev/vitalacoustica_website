@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, explain, type BetaRequest, type ChatOverview, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
+import { api, explain, type BetaRequest, type ChatOverview, type Extension, type HelpItem, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
 import { Arrow } from '../components/ui'
@@ -95,6 +95,140 @@ function IssueBeta({ onIssued }: { onIssued: () => void }) {
         </button>
       </div>
     </form>
+  )
+}
+
+/** Testers whose beta ended and who asked to keep testing: pick a new end date and approve. */
+function Extensions({ onChange }: { onChange: () => void }) {
+  const [rows, setRows] = useState<Extension[] | null>(null)
+  const [expires, setExpires] = useState(inDays(60))
+  const [busy, setBusy] = useState<number | null>(null)
+  const [msg, setMsg] = useState('')
+  const [notes, setNotes] = useState<Record<number, string>>({})
+  const load = () => api.admin.extensions().then((r) => setRows(r.ok ? r.data.extensions : []))
+  useEffect(() => {
+    void load()
+  }, [])
+
+  async function approve(x: Extension) {
+    setBusy(x.id)
+    const r = await api.admin.extend(x.id, expires, notes[x.id] ?? '')
+    setBusy(null)
+    setMsg(r.ok ? `${x.email} can test until ${expires}${r.data.sent ? '; they’ve been emailed.' : '. The email could not be sent: tell them yourself.'}` : explain(r.data.error))
+    void load()
+    onChange()
+  }
+  async function decline(x: Extension) {
+    if (!window.confirm(`Decline ${x.email}? They won’t be emailed.`)) return
+    setBusy(x.id)
+    await api.admin.declineExtension(x.id)
+    setBusy(null)
+    void load()
+  }
+
+  if (rows === null) return <p className="muted">Loading…</p>
+  return (
+    <>
+      <p className="muted">
+        The day after a beta key ends, its tester is emailed once and asked whether they’d like to keep testing (the plugin and their
+        account page ask too). Those who say yes wait here.
+      </p>
+      {msg && (
+        <p className="notice account__notice" role="status">
+          {msg}
+        </p>
+      )}
+      {!rows.length ? (
+        <p className="muted">No one is waiting.</p>
+      ) : (
+        <>
+          <label className="field admin__expiry">
+            <span>Extend until</span>
+            <input type="date" value={expires} min={inDays(1)} onChange={(e) => setExpires(e.target.value)} />
+          </label>
+          {rows.map((x) => (
+            <article key={x.id} className="admin__report admin__request">
+              <header>
+                <span className="label">{x.name || x.email}</span>
+                <span className="muted">
+                  {x.email} · {x.product} · ended {x.expires ?? '—'} · asked {time(x.created_at)}
+                </span>
+              </header>
+              {x.note && <p className="admin__msg">{x.note}</p>}
+              <PersonalNote value={notes[x.id] ?? ''} onChange={(v) => setNotes((n) => ({ ...n, [x.id]: v }))} />
+              <div className="admin__actions">
+                <button className="cta cta--primary" type="button" disabled={busy === x.id} onClick={() => approve(x)}>
+                  <span>{busy === x.id ? 'Extending…' : `Extend until ${expires}`}</span>
+                </button>
+                <button className="text-link text-link--quiet" type="button" disabled={busy === x.id} onClick={() => decline(x)}>
+                  Decline
+                </button>
+              </div>
+            </article>
+          ))}
+        </>
+      )}
+    </>
+  )
+}
+
+/** What people sent with the help form: reply by email, then mark it done. */
+function HelpRequests() {
+  const [status, setStatus] = useState<'open' | 'done'>('open')
+  const [rows, setRows] = useState<HelpItem[] | null>(null)
+  const load = (s = status) => api.admin.help(s).then((r) => setRows(r.ok ? r.data.requests : []))
+  useEffect(() => {
+    void load(status)
+  }, [status]) // eslint-disable-line react-hooks/exhaustive-deps
+  async function mark(h: HelpItem, done: boolean) {
+    await api.admin.markHelp(h.id, done)
+    void load()
+  }
+  const reply = (h: HelpItem) => `mailto:${h.email}?subject=${encodeURIComponent(`Re: ${h.topic}${h.product ? ` · ${h.product}` : ''}`)}&body=${encodeURIComponent(`\n\n> ${h.message.split('\n').join('\n> ')}`)}`
+
+  return (
+    <>
+      <div className="account__bar">
+        <div className="account__tabs">
+          {(['open', 'done'] as const).map((s) => (
+            <button key={s} className="chip" type="button" aria-pressed={status === s} onClick={() => setStatus(s)}>
+              {s === 'open' ? 'To answer' : 'Done'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {rows === null ? (
+        <p className="muted">Loading…</p>
+      ) : !rows.length ? (
+        <p className="muted">{status === 'open' ? 'Nothing waiting.' : 'None yet.'}</p>
+      ) : (
+        rows.map((h) => (
+          <article key={h.id} className="admin__report admin__request">
+            <header>
+              <span className="label">
+                {h.topic}
+                {h.product ? ` · ${h.product}` : ''}
+              </span>
+              <span className="muted">
+                {h.name ? `${h.name} · ` : ''}
+                {h.email}
+                {h.account ? ' (signed in)' : ''} · {time(h.created_at)}
+                {h.page ? ` · from ${h.page}` : ''}
+              </span>
+            </header>
+            <p className="admin__msg">{h.message}</p>
+            <div className="admin__actions">
+              <a className="cta" href={reply(h)}>
+                <span>Reply by email</span>
+              </a>
+              <button className="text-link text-link--quiet" type="button" onClick={() => mark(h, h.status === 'open')}>
+                {h.status === 'open' ? 'Mark as done' : 'Move back to “To answer”'}
+              </button>
+            </div>
+          </article>
+        ))
+      )}
+    </>
   )
 }
 
@@ -235,6 +369,8 @@ const SAMPLE_EMAILS: [string, string][] = [
   ['launch-out', 'It’s out'],
   ['key-revoked', 'Beta key turned off'],
   ['offline-reminder', 'Pixel Forge: go online'],
+  ['beta-ended', 'Beta ended: keep testing?'],
+  ['beta-extended', 'Beta extended'],
 ]
 
 function TestEmails() {
@@ -982,6 +1118,14 @@ export function AdminPage() {
             <section className="account__section">
               <h2 className="account__h">Signing keys</h2>
               <SigningKeys />
+            </section>
+            <section className="account__section" id="help">
+              <h2 className="account__h">Help requests</h2>
+              <HelpRequests />
+            </section>
+            <section className="account__section">
+              <h2 className="account__h">Requests to keep testing</h2>
+              <Extensions onChange={loadTesters} />
             </section>
             <section className="account__section">
               <h2 className="account__h">Requests to join</h2>

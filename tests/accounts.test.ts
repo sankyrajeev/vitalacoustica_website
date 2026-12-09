@@ -17,6 +17,7 @@ import { hmacHex } from '../server/accounts/crypto.ts'
 import { verifyPaddleSignature } from '../server/accounts/paddle.ts'
 import { MIGRATIONS } from '../server/accounts/schema.ts'
 import { sendLeaseReminders } from '../server/accounts/reminders.ts'
+import { sendBetaEndedNotices } from '../server/accounts/support.ts'
 import { products } from '../src/content/shop.ts'
 
 /* ── a D1 stand-in ── */
@@ -700,4 +701,85 @@ test('without the database, account routes say so and nothing else breaks', asyn
   const res = await handleAccounts(new Request(`${SITE}/api/account/me`), {})
   assert.equal(res!.status, 503)
   assert.equal(await handleAccounts(new Request(`${SITE}/api/journal`), {}), null)
+})
+
+test('the help form: saved for the admin page, emailed to the team, answered by replying', async () => {
+  const ask = (body: Record<string, unknown>, init: { cookie?: string; headers?: Record<string, string> } = {}) => call('/api/help', { method: 'POST', body, ...init })
+  assert.equal((await ask({ email: 'h@example.com', message: 'Hello there' }, { headers: { Origin: 'https://evil.example' } })).status, 403)
+  assert.equal((await ask({ email: 'nope', message: 'Hello there' })).status, 400)
+  assert.equal((await ask({ email: 'h@example.com', message: '' })).status, 400)
+  let before = mail.length
+  assert.equal((await ask({ email: 'bot@example.com', message: 'Buy now', _gotcha: 'x' })).status, 200)
+  assert.equal(mail.length, before)
+
+  const r = await ask({ name: 'Ravi', email: 'Ravi@Example.com', topic: 'A problem', product: 'VANTA', message: 'It crashes when I load a preset.', page: '/help' })
+  assert.deepEqual(await r.json(), { status: 'received' })
+  const sent = mail.slice(before)
+  assert.deepEqual(sent.map((m) => m.to).sort(), ['Owner@Example.com', 'buyer@example.com'])
+  assert.equal(sent[0].replyTo, 'ravi@example.com')
+  assert.match(sent[0].subject, /^Help: A problem · VANTA · Ravi/)
+  assert.ok(sent[0].text.includes('It crashes when I load a preset.'))
+
+  // signed in: from the account's own address, whatever the form says
+  before = mail.length
+  await ask({ email: 'someone-else@example.com', topic: 'A question', message: 'Where is my invoice?', page: '/account' }, { cookie: session })
+  assert.equal(mail.at(-1)!.replyTo, 'buyer@example.com')
+
+  const list = async (status: string) => ((await (await call(`/api/admin/help?status=${status}`, { cookie: session })).json()) as { requests: { id: number; email: string; account: number }[] }).requests
+  assert.equal((await call('/api/admin/help')).status, 404) // admins only
+  const open = await list('open')
+  assert.deepEqual(open.map((h) => [h.email, h.account]), [['ravi@example.com', 0], ['buyer@example.com', 1]])
+  assert.equal((await call('/api/admin/help/mark', { method: 'POST', cookie: session, body: { id: open[0].id, done: true } })).status, 200)
+  assert.deepEqual((await list('open')).map((h) => h.email), ['buyer@example.com'])
+  assert.deepEqual((await list('done')).map((h) => h.email), ['ravi@example.com'])
+})
+
+test('when a beta ends: one email asking to keep testing; the owner extends it and the key works again', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10)
+  const issued = (await (await call('/api/admin/beta/issue', { method: 'POST', cookie: session, body: { email: 'mira@example.com', name: 'Mira K', expires: day(30), send: false } })).json()) as { key: string }
+  const key = issued.key
+  const machine = 'mira-mac'
+  assert.equal((await call('/api/licence/v1/activate', { method: 'POST', body: { key, machine } })).status, 200)
+  // the beta runs out
+  await env.DB!.prepare('UPDATE licences SET expires = ? WHERE key = ?').bind(day(-1), key).run()
+
+  const validate = async () => (await (await call('/api/licence/v1/validate', { method: 'POST', body: { key, machine } })).json()) as { status: string; expires: string; continue?: string }
+  const v = await validate()
+  assert.equal(v.status, 'expired')
+  assert.equal(v.continue, `${SITE}/beta/continue?key=${encodeURIComponent(key)}`) // the plugin's "keep testing?" link
+  const act = await call('/api/licence/v1/activate', { method: 'POST', body: { key, machine } })
+  assert.equal(act.status, 403)
+  assert.equal(((await act.json()) as { continue?: string }).continue, v.continue)
+
+  // the daily job: one email, with the link, never twice
+  let before = mail.length
+  assert.equal(await sendBetaEndedNotices(env, env.DB!, SITE), 1)
+  assert.equal(await sendBetaEndedNotices(env, env.DB!, SITE), 0)
+  const ended = mail.slice(before)
+  assert.deepEqual(ended.map((m) => [m.to, m.subject]), [['mira@example.com', 'Your VANTA beta has ended. Keep testing?']])
+  assert.ok(ended[0].text.includes(v.continue!))
+
+  // the page from that link
+  const info = async () => (await (await call(`/api/beta/continue?key=${encodeURIComponent(key)}`)).json()) as { status: string; product: string }
+  assert.deepEqual(await info(), { product: 'VANTA', expires: day(-1), status: 'ended' })
+  assert.equal((await call('/api/beta/continue?key=VNTA-NOPE')).status, 404)
+  before = mail.length
+  const askIt = () => call('/api/beta/continue', { method: 'POST', body: { key, note: 'Loving the Sample Lab.' } })
+  assert.deepEqual(await (await askIt()).json(), { status: 'asked' })
+  assert.deepEqual(await (await askIt()).json(), { status: 'asked' }) // once
+  assert.deepEqual(mail.slice(before).map((m) => m.to).sort(), ['Owner@Example.com', 'buyer@example.com'])
+  assert.equal((await info()).status, 'asked')
+
+  // the admin page: pick a date and approve
+  const { extensions } = (await (await call('/api/admin/beta/extensions', { cookie: session })).json()) as { extensions: { id: number; email: string; note: string; name: string }[] }
+  assert.deepEqual(extensions.map((x) => [x.email, x.name, x.note]), [['mira@example.com', null, 'Loving the Sample Lab.']])
+  assert.equal((await call('/api/admin/beta/extend', { method: 'POST', cookie: session, body: { id: extensions[0].id, expires: day(-3) } })).status, 400)
+  before = mail.length
+  const ok = (await (await call('/api/admin/beta/extend', { method: 'POST', cookie: session, body: { id: extensions[0].id, expires: day(60) } })).json()) as { sent: boolean }
+  assert.equal(ok.sent, true)
+  assert.deepEqual(mail.slice(before).map((m) => m.to), ['mira@example.com'])
+  assert.match(mail.at(-1)!.subject, /extended/)
+  assert.deepEqual(await validate(), { status: 'active', expires: day(60) })
+  assert.equal((await call('/api/licence/v1/activate', { method: 'POST', body: { key, machine } })).status, 200)
+  assert.equal(((await (await call('/api/admin/beta/extensions', { cookie: session })).json()) as { extensions: unknown[] }).extensions.length, 0)
 })

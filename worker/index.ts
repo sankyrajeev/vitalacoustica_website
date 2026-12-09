@@ -10,6 +10,7 @@ import { sendLeaseReminders } from '../server/accounts/reminders.ts'
 import { handleEnquiry, type EnquiryEnv } from '../server/enquiry.ts'
 import { handleJournalApi, journalPage, liveArticles, type JournalEnv } from '../server/journal.ts'
 import { runLetters } from '../server/letters.ts'
+import { sendBetaEndedNotices } from '../server/accounts/support.ts'
 import { confirm, runNewsletter, setPostSource, subscribe, unsubscribe, type NewsletterEnv } from '../server/newsletter.ts'
 import { handlePulse, type PulseEnv } from '../server/pulse.ts'
 import { sitePage } from '../server/seo.ts'
@@ -74,11 +75,12 @@ export default {
     ctx.waitUntil(
       ensureSchema(db).then(async () => {
         const reminders = await sendLeaseReminders(env, db).catch((e) => (console.error('lease reminders', e), 0))
+        const betaEnded = await sendBetaEndedNotices(env, db, (env.SITE_URL || 'https://vitalacoustica.com').replace(/\/$/, '')).catch((e) => (console.error('beta ended', e), 0))
         const edit = await runNewsletter(env, db, liveArticles()).catch((e) => (console.error('newsletter', e), null))
         // the founder's letters and the invitation, after the edition, in what's left of today's allowance
         const letters = await runLetters(env, db).catch((e) => (console.error('letters', e), null))
         await pruneChatLog(db).catch((e) => console.error('chat log', e))
-        console.log(`lease reminders sent: ${reminders}; newsletter: ${JSON.stringify(edit)}; letters: ${JSON.stringify(letters)}`)
+        console.log(`lease reminders sent: ${reminders}; beta ended notices: ${betaEnded}; newsletter: ${JSON.stringify(edit)}; letters: ${JSON.stringify(letters)}`)
       }),
     )
   },
