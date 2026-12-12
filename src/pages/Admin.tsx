@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent } from 'react'
 import { api, explain, type BetaRequest, type ChatOverview, type Extension, type HelpItem, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
@@ -941,13 +941,27 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
   // the tester whose invitation is about to go again, and the note to go with it
   const [resending, setResending] = useState<Tester | null>(null)
   const [note, setNote] = useState('')
+  // what happened to each tester's resend, shown on their row
+  const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({})
+  // the form opens under the tester's row: bring it into view, ready to type
+  useEffect(() => {
+    if (!resending) return
+    const panel = document.getElementById(`resend-${resending.key}`)
+    panel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    panel?.querySelector('textarea')?.focus({ preventScroll: true })
+  }, [resending])
   async function resend(t: Tester) {
     setSending(t.key)
     const r = await api.admin.resendInvite(t.key, note)
     setSending('')
     setResending(null)
     setNote('')
-    setMsg(r.ok ? `Invitation sent again to ${r.data.sent}.` : 'Couldn’t send it. Check Resend’s Emails page for the error.')
+    setResult((m) => ({
+      ...m,
+      [t.key]: r.ok
+        ? { ok: true, text: `Invitation sent again to ${r.data.sent}.` }
+        : { ok: false, text: r.data.error === 'revoked' ? 'This key is revoked.' : 'Couldn’t send it. Check Resend’s Emails page for the error.' },
+    }))
   }
   async function revoke(t: Tester) {
     if (!window.confirm(`Revoke ${t.key} (${t.email})? VANTA stops working on their computer, and they get an email saying their key has been turned off.`)) return
@@ -962,22 +976,6 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
         <p className="notice account__notice" role="status">
           {msg}
         </p>
-      )}
-      {resending && (
-        <div className="admin__resend" role="group" aria-label={`Send ${resending.email} their invitation again`}>
-          <p>
-            Send <strong>{resending.email}</strong> their invitation again, with their key and the download link.
-          </p>
-          <PersonalNote value={note} onChange={setNote} />
-          <div className="admin__actions">
-            <button className="cta cta--primary" type="button" disabled={sending === resending.key} onClick={() => resend(resending)}>
-              <span>{sending === resending.key ? 'Sending…' : 'Send it'}</span>
-            </button>
-            <button className="text-link text-link--quiet" type="button" onClick={() => setResending(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
       )}
       <div className="admin__scroll">
         <table className="admin__table">
@@ -997,7 +995,8 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
           </thead>
           <tbody>
             {testers.map((t) => (
-              <tr key={t.key} className={t.revoked ? 'is-revoked' : ''}>
+              <Fragment key={t.key}>
+              <tr className={t.revoked ? 'is-revoked' : ''}>
                 <td>
                   {t.email}
                   {t.note && <span className="muted admin__sub">{t.note}</span>}
@@ -1019,7 +1018,13 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
                 <td>
                   {!t.revoked && (
                     <span className="admin__actions">
-                      <button className="text-link" type="button" disabled={sending === t.key} onClick={() => (setResending(t), setNote(''))}>
+                      <button
+                        className="text-link"
+                        type="button"
+                        aria-expanded={resending?.key === t.key}
+                        disabled={sending === t.key}
+                        onClick={() => (setResending(resending?.key === t.key ? null : t), setNote(''))}
+                      >
                         {sending === t.key ? 'Sending…' : 'Send invitation again'}
                       </button>
                       <button className="text-link text-link--quiet" type="button" onClick={() => revoke(t)}>
@@ -1027,8 +1032,34 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
                       </button>
                     </span>
                   )}
+                  {result[t.key] && (
+                    <span className={`admin__sub ${result[t.key].ok ? 'admin__ok' : 'form__error'}`} role="status">
+                      {result[t.key].text}
+                    </span>
+                  )}
                 </td>
               </tr>
+              {resending?.key === t.key && (
+                <tr className="admin__resend-row">
+                  <td colSpan={10}>
+                    <div className="admin__resend" id={`resend-${t.key}`} role="group" aria-label={`Send ${t.email} their invitation again`}>
+                      <p>
+                        Send <strong>{t.email}</strong> their invitation again, with their key and the download link.
+                      </p>
+                      <PersonalNote value={note} onChange={setNote} />
+                      <div className="admin__actions">
+                        <button className="cta cta--primary" type="button" disabled={sending === t.key} onClick={() => resend(t)}>
+                          <span>{sending === t.key ? 'Sending…' : 'Send it'}</span>
+                        </button>
+                        <button className="text-link text-link--quiet" type="button" onClick={() => setResending(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

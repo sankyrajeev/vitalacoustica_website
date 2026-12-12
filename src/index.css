@@ -9657,9 +9657,15 @@ img.cover--screen {
   opacity: 0.55;
 }
 
-.admin__table button {
+.admin__table button:not(.cta) {
   background: none;
   font-size: 12.5px;
+}
+
+/* a row's "sent" or "couldn't send" note wraps instead of running off the table */
+.admin__table td [role='status'] {
+  max-width: 240px;
+  white-space: normal;
 }
 
 .admin__sub {
@@ -10746,4 +10752,22 @@ img.cover--screen {
 
 .continue-beta .field {
   justify-self: stretch;
+}
+
+/* "Send invitation again" opens under the tester's row; it stays at the left of a wide table */
+.admin__resend-row td {
+  white-space: normal;
+}
+
+.admin__resend-row .admin__resend {
+  position: sticky;
+  left: 0;
+  max-width: min(720px, 85vw);
+  margin: var(--s2) 0 var(--s3);
+  text-align: left;
+}
+
+.admin__ok {
+  display: block;
+  color: var(--accent);
 }
