@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, explain, type BetaRequest, type ChatOverview, type Extension, type HelpItem, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
@@ -935,6 +935,35 @@ function LaunchAlerts() {
   )
 }
 
+/** A pop-up over the page (the browser's own dialog): Esc, Cancel or a click outside closes it. */
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    d?.querySelector<HTMLElement>('textarea, input, select')?.focus()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="admin__dialog"
+      aria-label={title}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()} // the dimmed area around it
+    >
+      <div className="admin__dialog-body">
+        <div className="admin__dialog-head">
+          <h2 className="account__h">{title}</h2>
+          <button className="admin__dialog-x" type="button" aria-label="Close" onClick={() => ref.current?.close()}>
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
 function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => void }) {
   const [sending, setSending] = useState('')
   const [msg, setMsg] = useState('')
@@ -943,13 +972,6 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
   const [note, setNote] = useState('')
   // what happened to each tester's resend, shown on their row
   const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({})
-  // the form opens under the tester's row: bring it into view, ready to type
-  useEffect(() => {
-    if (!resending) return
-    const panel = document.getElementById(`resend-${resending.key}`)
-    panel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    panel?.querySelector('textarea')?.focus({ preventScroll: true })
-  }, [resending])
   async function resend(t: Tester) {
     setSending(t.key)
     const r = await api.admin.resendInvite(t.key, note)
@@ -977,6 +999,22 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
           {msg}
         </p>
       )}
+      {resending && (
+        <Dialog title="Send the invitation again" onClose={() => setResending(null)}>
+          <p>
+            Send <strong>{resending.email}</strong> their invitation again, with their key <code>{resending.key}</code> and the download link.
+          </p>
+          <PersonalNote value={note} onChange={setNote} />
+          <div className="admin__actions">
+            <button className="cta cta--primary" type="button" disabled={sending === resending.key} onClick={() => resend(resending)}>
+              <span>{sending === resending.key ? 'Sending…' : 'Send it'}</span>
+            </button>
+            <button className="text-link text-link--quiet" type="button" onClick={() => setResending(null)}>
+              Cancel
+            </button>
+          </div>
+        </Dialog>
+      )}
       <div className="admin__scroll">
         <table className="admin__table">
           <thead>
@@ -995,8 +1033,7 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
           </thead>
           <tbody>
             {testers.map((t) => (
-              <Fragment key={t.key}>
-              <tr className={t.revoked ? 'is-revoked' : ''}>
+              <tr key={t.key} className={t.revoked ? 'is-revoked' : ''}>
                 <td>
                   {t.email}
                   {t.note && <span className="muted admin__sub">{t.note}</span>}
@@ -1021,9 +1058,9 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
                       <button
                         className="text-link"
                         type="button"
-                        aria-expanded={resending?.key === t.key}
+                        aria-haspopup="dialog"
                         disabled={sending === t.key}
-                        onClick={() => (setResending(resending?.key === t.key ? null : t), setNote(''))}
+                        onClick={() => (setResending(t), setNote(''))}
                       >
                         {sending === t.key ? 'Sending…' : 'Send invitation again'}
                       </button>
@@ -1039,27 +1076,6 @@ function Testers({ testers, onChange }: { testers: Tester[]; onChange: () => voi
                   )}
                 </td>
               </tr>
-              {resending?.key === t.key && (
-                <tr className="admin__resend-row">
-                  <td colSpan={10}>
-                    <div className="admin__resend" id={`resend-${t.key}`} role="group" aria-label={`Send ${t.email} their invitation again`}>
-                      <p>
-                        Send <strong>{t.email}</strong> their invitation again, with their key and the download link.
-                      </p>
-                      <PersonalNote value={note} onChange={setNote} />
-                      <div className="admin__actions">
-                        <button className="cta cta--primary" type="button" disabled={sending === t.key} onClick={() => resend(t)}>
-                          <span>{sending === t.key ? 'Sending…' : 'Send it'}</span>
-                        </button>
-                        <button className="text-link text-link--quiet" type="button" onClick={() => setResending(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              )}
-              </Fragment>
             ))}
           </tbody>
         </table>

@@ -10754,17 +10754,55 @@ img.cover--screen {
   justify-self: stretch;
 }
 
-/* "Send invitation again" opens under the tester's row; it stays at the left of a wide table */
-.admin__resend-row td {
-  white-space: normal;
+/* pop-ups on the admin page, e.g. "Send invitation again" */
+.admin__dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: var(--hair) solid var(--line-strong);
+  border-left: 2px solid var(--accent);
+  background: var(--bg);
+  color: var(--text);
 }
 
-.admin__resend-row .admin__resend {
-  position: sticky;
-  left: 0;
-  max-width: min(720px, 85vw);
-  margin: var(--s2) 0 var(--s3);
-  text-align: left;
+.admin__dialog::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+
+.admin__dialog-body {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+}
+
+.admin__dialog-body p {
+  margin: 0;
+}
+
+.admin__dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.admin__dialog-head .account__h {
+  margin: 0;
+}
+
+.admin__dialog-x {
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin__dialog-x:hover {
+  color: var(--text);
 }
 
 .admin__ok {
