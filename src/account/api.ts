@@ -66,6 +66,9 @@ export type Tester = {
   crashes: number
 }
 
+/** A Pixel Forge key given from the admin page. */
+export type GivenKey = { key: string; email: string; note: string | null; expires: string | null; revoked: boolean; created: number; devices: number; lastSeen: number | null }
+
 export type Report = {
   id: number
   received_at: number
@@ -130,6 +133,9 @@ export const api = {
     feedback: (crashOnly: boolean) => request<{ feedback: Report[] }>(`/api/admin/feedback${crashOnly ? '?crash=1' : ''}`),
     report: (id: number) => request<{ item: Report }>(`/api/admin/feedback/item?id=${id}`),
     issue: (b: { email: string; name: string; expires: string; note: string; send: boolean; message?: string }) => request<{ key: string; sent: boolean }>('/api/admin/beta/issue', b),
+    keys: () => request<{ keys: GivenKey[] }>('/api/admin/keys'),
+    giveKey: (b: { email: string; name: string; expires: string; note: string; send: boolean; message?: string }) => request<{ key: string; sent: boolean }>('/api/admin/keys/issue', b),
+    resendKey: (key: string, message = '') => request<{ sent: string }>('/api/admin/keys/resend', { key, message }),
     revoke: (key: string) => request<{ status: string; emailed: boolean }>('/api/admin/beta/revoke', { key }),
     resendInvite: (key: string, message = '') => request<{ sent: string }>('/api/admin/beta/resend', { key, message }),
     requests: (status: BetaRequest['status']) => request<{ requests: BetaRequest[] }>(`/api/admin/beta/requests?status=${status}`),

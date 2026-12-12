@@ -783,3 +783,43 @@ test('when a beta ends: one email asking to keep testing; the owner extends it a
   assert.equal((await call('/api/licence/v1/activate', { method: 'POST', body: { key, machine } })).status, 200)
   assert.equal(((await (await call('/api/admin/beta/extensions', { cookie: session })).json()) as { extensions: unknown[] }).extensions.length, 0)
 })
+
+test('Pixel Forge keys from the admin page: full or until a date, emailed, listed, sent again', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10)
+  const give = (body: Record<string, unknown>, cookie = session) => call('/api/admin/keys/issue', { method: 'POST', cookie, body })
+  assert.equal((await give({ email: 'lights@example.com' }, '')).status, 404) // only the owner
+  assert.equal((await give({ email: 'nope' })).status, 400)
+  assert.equal((await give({ email: 'lights@example.com', expires: day(-1) })).status, 400)
+
+  let before = mail.length
+  const full = (await (await give({ email: 'Lights@Example.com', name: 'Ravi', note: 'March show', send: true, message: 'Enjoy it.' })).json()) as { key: string; sent: boolean }
+  assert.match(full.key, /^PXFG(-[A-Z2-9]{5}){4}$/)
+  assert.equal(full.sent, true)
+  const sent = mail.slice(before)
+  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['lights@example.com', 'Your Pixel Forge licence key']])
+  assert.ok(sent[0].text.includes(full.key))
+  assert.match(sent[0].text, /doesn’t expire/)
+  assert.match(sent[0].text, /A note from/)
+
+  const dated = (await (await give({ email: 'gig@example.com', expires: day(30), send: false })).json()) as { key: string; sent: boolean }
+  assert.equal(dated.sent, false)
+
+  // works like a bought key: a PF1 licence, with the end date in it when there is one
+  const activate = async (key: string) => (await call('/api/licence/v1/activate', { method: 'POST', body: { key, machine: `m-${key}` } })).json() as Promise<{ licence: string }>
+  const fields = (key: string) => activate(key).then((r) => JSON.parse(Buffer.from(r.licence.split('.')[1], 'base64url').toString('utf8')))
+  assert.equal((await fields(full.key)).x, null)
+  assert.equal((await fields(dated.key)).x, day(30))
+
+  const { keys } = (await (await call('/api/admin/keys', { cookie: session })).json()) as { keys: { key: string; email: string; note: string; expires: string | null; devices: number }[] }
+  const row = (key: string) => keys.filter((k) => k.key === key).map((k) => [k.email, k.note, k.expires, k.devices])
+  assert.equal(keys.length, 2)
+  assert.deepEqual(row(full.key), [['lights@example.com', 'Ravi · March show', null, 1]])
+  assert.deepEqual(row(dated.key), [['gig@example.com', null, day(30), 1]])
+  assert.ok(!keys.some((k) => k.key.startsWith('VNTA')), 'beta and bought keys are listed elsewhere')
+
+  before = mail.length
+  assert.deepEqual(await (await call('/api/admin/keys/resend', { method: 'POST', cookie: session, body: { key: dated.key } })).json(), { sent: 'gig@example.com' })
+  assert.match(mail.at(-1)!.text, /works until/)
+  await call('/api/admin/beta/revoke', { method: 'POST', cookie: session, body: { key: dated.key } })
+  assert.equal((await call('/api/admin/keys/resend', { method: 'POST', cookie: session, body: { key: dated.key } })).status, 409)
+})

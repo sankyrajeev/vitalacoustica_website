@@ -605,6 +605,42 @@ ${helpLine(b)}`
   }
 }
 
+/**
+ * A licence key given from the admin page (not bought): the key, how long it works, where to
+ * download, and any personal note. Pixel Forge runs as a demo anywhere; the key turns on output.
+ */
+export function licenceGiven(
+  b: Brand,
+  r: { product: string; name: string; key: string; until?: string; download: string; note?: { text: string; from: string } },
+): Mail {
+  const lasts = r.until ? `It works until ${r.until}.` : 'It doesn’t expire.'
+  const what = `${r.product} runs in demo mode on any computer. This key turns on output to your lights on one computer at a time, and you can move it to another computer from your account.`
+  const body = `${label('Your licence')}
+${headline(`Your ${esc(r.product)} licence key${r.name ? `, ${esc(first(r.name))}` : ''}.`)}
+${r.note ? personalNote(r.note) : ''}
+${text(`${esc(what)} ${esc(lasts)} Please keep it private.`)}
+<p style="margin:8px 0 24px;padding:16px 18px;border:1px solid ${C.line};font:600 18px/1.4 'SFMono-Regular',Menlo,Consolas,monospace;letter-spacing:1px;color:${C.ink};">${esc(r.key)}</p>
+${text(`Download ${esc(r.product)} for macOS or Windows from your account: sign in, or create an account, with this email address. Open it, paste your key in the activation window and click Activate.`)}
+${button(r.download, `Download ${esc(r.product)}`)}
+${helpLine(b)}`
+  return {
+    subject: `Your ${r.product} licence key`,
+    html: shell(b, `Your ${r.product} licence key and download.`, body, `You’re receiving this because Vital Acoustica issued a ${r.product} licence to this address.`, false, HEROES.pixelForge),
+    text: plain([
+      `Your ${r.product} licence key${r.name ? `, ${first(r.name)}` : ''}.`,
+      '',
+      ...(r.note ? [`A note from ${r.note.from}:`, r.note.text, `— ${r.note.from}`, ''] : []),
+      `Your key: ${r.key}`,
+      `${what} ${lasts} Please keep it private.`,
+      '',
+      `Download (macOS and Windows): ${r.download}`,
+      'Sign in, or create an account, with this email address. Open it, paste your key in the activation window and click Activate.',
+      '',
+      helpText(b),
+    ]),
+  }
+}
+
 /** A beta tester's invitation, with their key (the wording is VANTA's docs/email/beta-invite.txt). */
 /** A personal note from whoever sent the key, in their own words, signed with their name. */
 function personalNote(n: { text: string; from: string }) {

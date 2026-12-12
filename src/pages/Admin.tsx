@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, explain, type BetaRequest, type ChatOverview, type Extension, type HelpItem, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
+import { api, explain, type BetaRequest, type ChatOverview, type Extension, type GivenKey, type HelpItem, type LetterDraft, type NewsletterOverview, type Report, type Tester } from '../account/api'
 import { Link } from '../components/Link'
 import { PageHead } from '../components/PageHead'
 import { Arrow } from '../components/ui'
@@ -371,6 +371,7 @@ const SAMPLE_EMAILS: [string, string][] = [
   ['offline-reminder', 'Pixel Forge: go online'],
   ['beta-ended', 'Beta ended: keep testing?'],
   ['beta-extended', 'Beta extended'],
+  ['licence-given', 'Pixel Forge key from you'],
 ]
 
 function TestEmails() {
@@ -1119,6 +1120,198 @@ function ReportItem({ r }: { r: Report }) {
   )
 }
 
+/**
+ * Pixel Forge licence keys given by hand: full (no end date) or ending on a date. The key works
+ * like a bought one (output on one computer at a time) and joins the account with that email.
+ */
+function GiveKeys() {
+  const [keys, setKeys] = useState<GivenKey[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [lasts, setLasts] = useState<'full' | 'until'>('full')
+  const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null)
+  // the key whose email is about to go again, and the note to go with it
+  const [resending, setResending] = useState<GivenKey | null>(null)
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({})
+
+  const load = () => api.admin.keys().then((r) => r.ok && setKeys(r.data.keys))
+  useEffect(() => {
+    void load()
+  }, [])
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const f = new FormData(form)
+    const send = f.get('send') === 'on'
+    setBusy(true)
+    const r = await api.admin.giveKey({
+      email: String(f.get('email') || ''),
+      name: String(f.get('name') || ''),
+      expires: lasts === 'until' ? String(f.get('expires') || '') : '',
+      note: String(f.get('note') || ''),
+      send,
+      message: String(f.get('message') || ''),
+    })
+    setBusy(false)
+    if (!r.ok) return setMsg({ tone: 'error', text: explain(r.data.error) })
+    form.reset()
+    setLasts('full')
+    setMsg({ tone: 'info', text: `Pixel Forge key ${r.data.key} issued${send ? (r.data.sent ? ' and emailed.' : ', but the email could not be sent: send the key yourself.') : '.'}` })
+    void load()
+  }
+
+  async function resend(k: GivenKey) {
+    setSending(true)
+    const r = await api.admin.resendKey(k.key, note)
+    setSending(false)
+    setResending(null)
+    setNote('')
+    setResult((m) => ({
+      ...m,
+      [k.key]: r.ok ? { ok: true, text: `Sent again to ${r.data.sent}.` } : { ok: false, text: r.data.error === 'revoked' ? 'This key is revoked.' : 'Couldn’t send it. Check Resend’s Emails page for the error.' },
+    }))
+  }
+
+  async function revoke(k: GivenKey) {
+    if (!window.confirm(`Revoke ${k.key} (${k.email})? Pixel Forge stops sending to their lights, and they get an email saying their key has been turned off.`)) return
+    const r = await api.admin.revoke(k.key)
+    setResult((m) => ({
+      ...m,
+      [k.key]: r.ok ? { ok: true, text: r.data.emailed ? `Revoked. ${k.email} has been told by email.` : `Revoked, but the email to ${k.email} couldn’t be sent.` } : { ok: false, text: 'Couldn’t revoke it. Please try again.' },
+    }))
+    void load()
+  }
+
+  return (
+    <>
+      <form className="form account__form admin__issue" onSubmit={submit}>
+        <div className="form__grid">
+          <label className="field">
+            <span>Their email</span>
+            <input name="email" type="email" required />
+          </label>
+          <label className="field">
+            <span>Name</span>
+            <input name="name" maxLength={80} />
+          </label>
+          <fieldset className="admin__lasts">
+            <legend>How long it works</legend>
+            <label className="admin__check">
+              <input type="radio" name="lasts" checked={lasts === 'full'} onChange={() => setLasts('full')} /> Full licence, no end date
+            </label>
+            <label className="admin__check">
+              <input type="radio" name="lasts" checked={lasts === 'until'} onChange={() => setLasts('until')} /> Until a date
+            </label>
+          </fieldset>
+          {lasts === 'until' ? (
+            <label className="field">
+              <span>Ends</span>
+              <input name="expires" type="date" required defaultValue={inDays(30)} min={inDays(1)} />
+            </label>
+          ) : (
+            <span />
+          )}
+          <label className="field field--wide">
+            <span>
+              Note <em>only you see it</em>
+            </span>
+            <input name="note" maxLength={200} placeholder="e.g. Lighting designer for the March show" />
+          </label>
+        </div>
+        <label className="admin__check">
+          <input type="checkbox" name="send" defaultChecked /> Email them the key and the download link
+        </label>
+        <PersonalNote name="message" />
+        {msg && (
+          <p className={msg.tone === 'error' ? 'form__error' : 'notice account__notice'} role="status">
+            {msg.text}
+          </p>
+        )}
+        <div className="form__foot">
+          <button className="cta cta--primary" type="submit" disabled={busy}>
+            <span>{busy ? 'Issuing…' : 'Issue a Pixel Forge key'}</span>
+            <Arrow />
+          </button>
+        </div>
+      </form>
+      {resending && (
+        <Dialog title="Send the key again" onClose={() => setResending(null)}>
+          <p>
+            Send <strong>{resending.email}</strong> their Pixel Forge key <code>{resending.key}</code> again, with the download link.
+          </p>
+          <PersonalNote value={note} onChange={setNote} />
+          <div className="admin__actions">
+            <button className="cta cta--primary" type="button" disabled={sending} onClick={() => resend(resending)}>
+              <span>{sending ? 'Sending…' : 'Send it'}</span>
+            </button>
+            <button className="text-link text-link--quiet" type="button" onClick={() => setResending(null)}>
+              Cancel
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {keys === null ? (
+        <p className="muted">Loading…</p>
+      ) : !keys.length ? (
+        <p className="muted">No Pixel Forge keys given yet. Keys people buy are on their accounts.</p>
+      ) : (
+        <div className="admin__scroll">
+          <table className="admin__table">
+            <thead>
+              <tr>
+                <th>For</th>
+                <th>Key</th>
+                <th>Ends</th>
+                <th>Computer</th>
+                <th>Last seen</th>
+                <th>Issued</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {keys.map((k) => (
+                <tr key={k.key} className={k.revoked ? 'is-revoked' : ''}>
+                  <td>
+                    {k.email}
+                    {k.note && <span className="muted admin__sub">{k.note}</span>}
+                  </td>
+                  <td>
+                    <code>{k.key}</code>
+                    {k.revoked && <span className="admin__flag">Revoked</span>}
+                  </td>
+                  <td>{k.expires ?? 'Never'}</td>
+                  <td>{k.devices ? 'Active' : <span className="muted">Not yet</span>}</td>
+                  <td>{day(k.lastSeen)}</td>
+                  <td>{day(k.created)}</td>
+                  <td>
+                    {!k.revoked && (
+                      <span className="admin__actions">
+                        <button className="text-link" type="button" aria-haspopup="dialog" onClick={() => (setResending(k), setNote(''))}>
+                          Send key again
+                        </button>
+                        <button className="text-link text-link--quiet" type="button" onClick={() => revoke(k)}>
+                          Revoke
+                        </button>
+                      </span>
+                    )}
+                    {result[k.key] && (
+                      <span className={`admin__sub ${result[k.key].ok ? 'admin__ok' : 'form__error'}`} role="status">
+                        {result[k.key].text}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}
+
 export function AdminPage() {
   const [state, setState] = useState<'loading' | 'ok' | 'no'>('loading')
   const [testers, setTesters] = useState<Tester[]>([])
@@ -1185,6 +1378,10 @@ export function AdminPage() {
             <section className="account__section">
               <h2 className="account__h">Testers</h2>
               <Testers testers={testers} onChange={loadTesters} />
+            </section>
+            <section className="account__section" id="pixel-forge-keys">
+              <h2 className="account__h">Pixel Forge keys</h2>
+              <GiveKeys />
             </section>
             <section className="account__section">
               <h2 className="account__h">Chat assistant</h2>

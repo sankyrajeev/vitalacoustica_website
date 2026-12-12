@@ -20,8 +20,11 @@
 //   POST /api/admin/newsletter/invite        invites everyone who knows us to The Acoustica Edit
 //   POST /api/admin/newsletter/letter        { audience, subject, body, buttonLabel?, buttonUrl? }
 //   POST /api/admin/newsletter/{invite,letter}/test   the same, sent only to the signed-in admin
+//   GET  /api/admin/keys              Pixel Forge keys given from here (not bought, not beta)
+//   POST /api/admin/keys/issue        { email, name?, expires?, note?, send?, message? } → a Pixel Forge key (and its email)
+//   POST /api/admin/keys/resend       { key, message? }: its email again
 
-import { accountReset, accountVerify, betaEnded, betaExtended, betaInvite, betaRequestReceived, launchAlertOut, launchAlertSaved, leaseReminder, licenceDelivery, licenceRevoked, type Mail } from '../emails.ts'
+import { accountReset, accountVerify, betaEnded, betaExtended, betaInvite, betaRequestReceived, launchAlertOut, launchAlertSaved, leaseReminder, licenceDelivery, licenceGiven, licenceRevoked, type Mail } from '../emails.ts'
 import type { User } from './auth.ts'
 import { chatOverview, dismiss, forget, teach } from '../assistant/chat.ts'
 import { newsletterOverview, sendTestEdition } from '../newsletter.ts'
@@ -169,6 +172,92 @@ async function resendInvite(request: Request, env: AccountsEnv, db: D1Database, 
   return sent ? json({ sent: l.email }) : json({ error: 'unavailable' }, 503)
 }
 
+// ---- Licence keys given from the admin page (Pixel Forge) ----
+
+/** Pixel Forge keys given from here: not bought (no order) and not beta keys. */
+async function givenKeys(db: D1Database) {
+  const rows = (
+    await db
+      .prepare(
+        `SELECT l.key, l.email, l.note, l.expires, l.revoked, l.created_at, COUNT(a.machine) AS devices,
+                (SELECT MAX(p.last_seen) FROM pings p WHERE p.key = l.key) AS last_seen
+         FROM licences l LEFT JOIN activations a ON a.key = l.key
+         WHERE l.product = 'pixel-forge' AND l.order_id IS NULL AND l.edition <> 'Beta'
+         GROUP BY l.key ORDER BY l.created_at DESC`,
+      )
+      .all<{ key: string; email: string; note: string | null; expires: string | null; revoked: number; created_at: number; devices: number; last_seen: number | null }>()
+  ).results
+  return rows.map((r) => ({
+    key: r.key,
+    email: r.email,
+    note: r.note,
+    expires: r.expires,
+    revoked: !!r.revoked,
+    created: r.created_at,
+    devices: r.devices,
+    lastSeen: r.last_seen,
+  }))
+}
+
+const longDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+/** Emails someone the Pixel Forge key given to them. */
+async function sendGivenKey(env: AccountsEnv, site: string, k: { email: string; name: string; key: string; expires: string | null; message?: Note }) {
+  try {
+    await sendMail(
+      env,
+      k.email,
+      licenceGiven(brand(site), {
+        product: PRODUCTS['pixel-forge'].name,
+        name: k.name,
+        key: k.key,
+        until: k.expires ? longDate(k.expires) : undefined,
+        download: `${site}/account`,
+        note: k.message,
+      }),
+      'support@vitalacoustica.com',
+    )
+    return true
+  } catch (e) {
+    console.error('licence email', e)
+    return false
+  }
+}
+
+/** POST /api/admin/keys/issue: a full Pixel Forge licence, or one that ends on a date. */
+async function giveKey(request: Request, env: AccountsEnv, db: D1Database, user: User) {
+  const body = await readJson<{ email?: string; name?: string; expires?: string; note?: string; send?: boolean; message?: string }>(request)
+  const email = (body?.email || '').trim().toLowerCase()
+  const expires = (body?.expires || '').trim() || null
+  if (!EMAIL.test(email)) return json({ error: 'invalid_email' }, 400)
+  if (expires && !validExpiry(expires)) return json({ error: 'invalid_expiry' }, 400)
+  const name = (body?.name || '').trim().slice(0, 80)
+  const product = PRODUCTS['pixel-forge']
+  const key = newLicenceKey(product.keyPrefix)
+  const note = [name, (body?.note || '').trim()].filter(Boolean).join(' · ').slice(0, 300) || null
+  // straight into their account if they have one; otherwise it joins the account they make with this email
+  const owner = await db.prepare('SELECT id FROM users WHERE email = ? AND email_verified = 1').bind(email).first<{ id: string }>()
+  await db
+    .prepare('INSERT INTO licences (key, product, user_id, email, edition, max_devices, expires, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(key, product.id, owner?.id ?? null, email, 'Full', product.maxDevices, expires, note, now())
+    .run()
+  const sent = body?.send ? await sendGivenKey(env, siteUrl(env, request), { email, name, key, expires, message: noteFrom(body?.message, user) }) : false
+  return json({ key, sent })
+}
+
+/** POST /api/admin/keys/resend { key, message? }: the key's email again. */
+async function resendGivenKey(request: Request, env: AccountsEnv, db: D1Database, user: User) {
+  const body = await readJson<{ key?: string; message?: string }>(request)
+  const l = await db
+    .prepare("SELECT l.key, l.email, l.expires, l.revoked, u.name FROM licences l LEFT JOIN users u ON u.id = l.user_id WHERE l.key = ? AND l.product = 'pixel-forge'")
+    .bind(normaliseKey(String(body?.key ?? '')))
+    .first<{ key: string; email: string; expires: string | null; revoked: number; name: string | null }>()
+  if (!l) return json({ error: 'not_found' }, 404)
+  if (l.revoked) return json({ error: 'revoked' }, 409)
+  const sent = await sendGivenKey(env, siteUrl(env, request), { email: l.email, name: l.name ?? '', key: l.key, expires: l.expires, message: noteFrom(body?.message, user) })
+  return sent ? json({ sent: l.email }) : json({ error: 'unavailable' }, 503)
+}
+
 const validExpiry = (d: string) => DATE.test(d) && d > new Date().toISOString().slice(0, 10)
 
 async function issue(request: Request, env: AccountsEnv, db: D1Database, user: User) {
@@ -228,6 +317,15 @@ const SAMPLES: Record<string, (site: string) => Mail> = {
   'beta-ended': (site) => betaEnded(brand(site), { product: 'VANTA', name: 'Sample Tester', ended: '31 January 2027', continueUrl: `${site}/beta/continue?key=VNTA-SAMPL-EKEY2-NOTRE-AL234` }),
   'beta-extended': (site) =>
     betaExtended(brand(site), { product: 'VANTA', name: 'Sample Tester', until: '31 March 2027', download: `${site}/account`, note: { text: 'Glad you want to keep going. The new Evolve button is worth a try.', from: 'Sankarsh' } }),
+  'licence-given': (site) =>
+    licenceGiven(brand(site), {
+      product: 'Pixel Forge',
+      name: 'Sample Person',
+      key: 'PXFG-SAMPL-EKEY2-NOTRE-AL234',
+      until: '31 March 2027',
+      download: `${site}/account`,
+      note: { text: 'Thanks for lighting the show on Saturday. Here’s Pixel Forge for your own rig.', from: 'Sankarsh' },
+    }),
   'offline-reminder': (site) => leaseReminder(brand(site), { product: 'Pixel Forge', computer: 'Studio Mac', until: '26 November 2026', daysLeft: 14 }, `${site}/account`),
 }
 
@@ -315,6 +413,7 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
     if (pathname === '/api/admin/chat') return json(await chatOverview(db))
     if (pathname === '/api/admin/help') return json({ requests: await helpRequests(db, url.searchParams.get('status') === 'done' ? 'done' : 'open') })
     if (pathname === '/api/admin/beta/extensions') return json({ extensions: await extensionRequests(db) })
+    if (pathname === '/api/admin/keys') return json({ keys: await givenKeys(db) })
     if (pathname === '/api/admin/beta/requests') {
       const status = ['pending', 'approved', 'declined'].includes(url.searchParams.get('status') || '') ? url.searchParams.get('status') : 'pending'
       const rows = (await db.prepare('SELECT * FROM beta_requests WHERE status = ? ORDER BY created_at DESC LIMIT 300').bind(status).all<BetaRequest>()).results
@@ -339,6 +438,8 @@ export async function handleAdmin(request: Request, env: AccountsEnv, db: D1Data
   }
   if (request.method === 'POST') {
     if (pathname === '/api/admin/beta/issue') return issue(request, env, db, user!)
+    if (pathname === '/api/admin/keys/issue') return giveKey(request, env, db, user!)
+    if (pathname === '/api/admin/keys/resend') return resendGivenKey(request, env, db, user!)
     if (pathname === '/api/admin/beta/revoke') return revoke(request, env, db)
     if (pathname === '/api/admin/beta/resend') return resendInvite(request, env, db, user!)
     if (pathname === '/api/admin/beta/approve') return approve(request, env, db, user!)

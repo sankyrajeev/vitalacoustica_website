@@ -142,6 +142,18 @@ Pixel Forge has its own key format: `PF1.<payload>.<signature>`, signed with Ed2
    Keys made by hand in the Licence Manager and keys from the website then check against the same public key.
 3. Never make a new key pair after this: every licence depends on the current one.
 
+**Giving a key by hand.** The admin page's "Pixel Forge keys" section makes a `PXFG-…` key for someone, with no end date or ending on a date you pick, and can email it to them with a personal note.
+- It works like a bought key: output on one computer at a time, and it joins the account with that email address.
+- A key with an end date stops activating after it. The app shows the date (`"x"` in the PF1 token).
+- The list there shows these keys only (not bought keys or beta keys), with "Send key again" and "Revoke".
+
+**Selling it.** The checkout and the webhook are already built (step 4). Pixel Forge goes on sale once it has:
+1. a product and a price in Paddle;
+2. its product id in `PADDLE_PRODUCTS`, e.g. `{"pro_01…":"pixel-forge"}`;
+3. its price and `paddlePrice: 'pri_…'` in `src/content/shop.ts`.
+
+A purchase then emails the buyer a `PXFG-…` key and puts it in their account.
+
 **Update notices.** The app checks `GET /api/pixelforge/v1/latest?platform=…&version=…` (public, no licence needed) when it starts and once a day.
 - The website answers with the latest GitHub Release of `vitalacoustica/pixel_forge` (or, until the repository has moved there, `sankyrajeev/pixel_forge`):
   - the tag `vX.Y.Z` is the version;
