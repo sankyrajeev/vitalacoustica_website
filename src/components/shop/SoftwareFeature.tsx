@@ -2,14 +2,15 @@ import { priceNow, productPath, statusOf, type Software } from '../../content/sh
 import { useEffect, useRef, useState } from 'react'
 import { mediaUrl } from '../../media'
 import { Link } from '../Link'
-import { Cta } from '../ui'
+import { Arrow, Cta } from '../ui'
 import { SoftwareCover } from './Art'
 
 const STATUS = { available: 'Available', beta: 'Free beta', soon: 'Coming soon' } as const
 
 /**
- * Software that's out, shown large: its logo, where it stands, what it is in a sentence and the
- * way in, beside its real interface. On the homepage and at the top of the shop's Software shelf.
+ * Software that's out (or in the spotlight before it is), shown large: its logo, where it stands, what
+ * it is in a sentence and the way in, beside its real interface. On the homepage and at the top of
+ * the Software page.
  */
 export function SoftwareFeature({ p }: { p: Software }) {
   const status = statusOf(p)
@@ -24,7 +25,18 @@ export function SoftwareFeature({ p }: { p: Software }) {
         <p className="soft-feature__type">{p.type}</p>
         <p className="soft-feature__line">{p.description.split(/(?<=\.)\s/)[0]}</p>
         <div className="soft-feature__actions">
-          {status === 'beta' ? <Cta to={`${productPath(p)}?beta=1`}>Join the free beta</Cta> : <Cta to={productPath(p)}>{early ? `Get early access · ${priceNow(p)}` : `Get ${p.name}`}</Cta>}
+          {p.download ? (
+            <a className="cta cta--primary" href={p.download} rel="noopener">
+              <span>Download {p.name}</span>
+              <Arrow />
+            </a>
+          ) : status === 'beta' ? (
+            <Cta to={`${productPath(p)}?beta=1`}>Join the free beta</Cta>
+          ) : status === 'soon' ? (
+            <Cta to={productPath(p)}>Tell me when it’s out</Cta>
+          ) : (
+            <Cta to={productPath(p)}>{early ? `Get early access · ${priceNow(p)}` : `Get ${p.name}`}</Cta>
+          )}
           <Cta to={productPath(p)} variant="quiet">
             More about {p.name}
           </Cta>

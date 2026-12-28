@@ -59,11 +59,21 @@ function PaddleBuy({ p, priceId }: { p: Product; priceId: string }) {
   )
 }
 
-/** Buy button, or "launching soon" with a way to hear when it's out. `option` is e.g. "Black, M". */
+/** Buy or Download, or "Coming soon" with a way to hear when it's out. `option` is e.g. "Black, M". */
 export function Buy({ p, option }: { p: Product; option?: string }) {
   const digital = p.kind !== 'merch'
   const paddlePrice = p.kind === 'software' && PADDLE_TOKEN ? p.paddlePrice : undefined
   useGumroad(digital && !!p.checkout && !paddlePrice)
+
+  if (p.kind === 'software' && p.download)
+    return (
+      <div className="buy">
+        <a className="cta cta--primary" href={p.download} rel="noopener">
+          <span>Download {p.name}</span>
+          <Arrow />
+        </a>
+      </div>
+    )
 
   if (paddlePrice) return <PaddleBuy p={p} priceId={paddlePrice} />
 
@@ -87,7 +97,7 @@ export function Buy({ p, option }: { p: Product; option?: string }) {
   )
 }
 
-/** Not on sale yet: "Launching soon", and an email sign-up for one message when it's out. */
+/** Not on sale yet: "Coming soon", and an email sign-up for one message when it's out. */
 function NotifyMe({ p, option }: { p: Product; option?: string }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -108,7 +118,7 @@ function NotifyMe({ p, option }: { p: Product; option?: string }) {
   return (
     <div className="buy buy--soon">
       <span className="cta cta--disabled" aria-disabled="true">
-        <span>Launching soon</span>
+        <span>Coming soon</span>
       </span>
       {done ? (
         <p className="notify__done" role="status">

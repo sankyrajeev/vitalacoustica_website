@@ -3,6 +3,8 @@
 // How buying works (see docs/shop-setup.md):
 // - Software is sold through Paddle and licensed through customer accounts: give a product its `paddlePrice`
 //   (docs/accounts.md). The buyer's licence key is emailed and kept in their account.
+// - Free software (SINEW) is downloaded, not bought: give it its `download` link and its buttons change
+//   from "Coming soon" to "Download".
 // - Audio packs and VJ loops are sold through Gumroad. Gumroad stores the files, takes the payment
 //   (cards, PayPal, UPI), handles tax for buyers abroad and emails the download. Paste each product's
 //   Gumroad link into `checkout` and its Buy button opens Gumroad's checkout over our page.
@@ -64,7 +66,7 @@ export type Software = Base & {
   /** the product's own logo for its cover (file in public/); `name` is a line set under it */
   logo?: { src: string; name?: string }
   /** the generated cover, for products without a logo yet */
-  art: 'vanta' | 'vanta-dynamics' | 'orbit' | 'lumiere' | 'resident' | 'pixelforge'
+  art: 'vanta' | 'vanta-dynamics' | 'orbit' | 'lumiere' | 'resident' | 'pixelforge' | 'sinew'
   features: string[]
   specs: [string, string][]
   /** fine print under the specs, e.g. other companies' trademarks the product works with */
@@ -86,6 +88,14 @@ export type Software = Base & {
   loop?: { src: string; poster: string }
   /** real screenshots for the product page (files in public/), first shown first; cards keep the cover */
   screenshots?: { src: string; caption: string }[]
+  /**
+   * Free to download once it's out: the link to the download. Until it's set the product shows
+   * "Coming soon" with "Tell me when it's out"; set it and every button says Download instead, and the
+   * admin page's "Waiting for launch" can email everyone who asked.
+   */
+  download?: string
+  /** shown large at the top of the Software page and the homepage while it's still coming soon */
+  spotlight?: boolean
   /** a free beta people can ask to join (the admin page approves them); the server's list is server/accounts/beta.ts */
   beta?: { line: string }
   /** the longer story on the product page: what's inside, a block at a time, each with an optional screenshot */
@@ -142,6 +152,37 @@ export const products: Product[] = [
   // ─── Software: launching soon (no prices or checkout links yet) ───
   // DUMMY: formats, systems and licence terms below are the plans in each project's own docs;
   // confirm them against the release builds before the checkout links go in.
+  {
+    id: 'sinew',
+    kind: 'software',
+    area: 'audio',
+    name: 'SINEW',
+    type: 'Audio development framework',
+    tagline: 'A new foundation for audio software.',
+    description:
+      'SINEW is a next-generation audio development framework, built to redefine how professional audio software is created. Designed from the ground up, it brings a high-performance audio engine, modern GPU-rendered interfaces, advanced DSP infrastructure and streamlined development tools together in one unified ecosystem. Our vision is to make building synthesizers, audio effects, virtual instruments and standalone audio applications faster, more intuitive and more powerful. Built for developers. Engineered for sound. Designed for what’s next.',
+    price: 0,
+    checkout: '',
+    download: '', // the download link, once it's out: the buttons then say Download instead of Coming soon
+    spotlight: true,
+    art: 'sinew',
+    logo: { src: 'shop/sinew/sinew-logo.webp' },
+    features: [
+      'A high-performance audio engine',
+      'Modern GPU-rendered interfaces, with flexible graphics',
+      'Advanced DSP infrastructure and professional audio processing',
+      'Native plugin support',
+      'A modular architecture, built to extend',
+      'Streamlined, developer-focused tooling',
+      'For synthesizers, audio effects, virtual instruments and standalone audio applications',
+    ],
+    specs: [
+      ['Type', 'Audio development framework'],
+      ['Builds', 'Synthesizers, audio effects, virtual instruments and standalone apps'],
+      ['Made for', 'Audio software developers'],
+    ],
+    screenshots: [{ src: 'shop/sinew/sinew-key.webp', caption: 'A new foundation for audio software.' }],
+  },
   {
     id: 'vanta',
     kind: 'software',
@@ -685,5 +726,5 @@ export const priceNow = (p: Product) => price(p, p.kind === 'software' && p.earl
  */
 export type Status = 'available' | 'beta' | 'soon'
 export const statusOf = (p: Product): Status =>
-  p.checkout || (p.kind === 'software' && p.paddlePrice && (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PADDLE_CLIENT_TOKEN) ? 'available' : p.kind === 'software' && p.beta ? 'beta' : 'soon'
+  p.checkout || (p.kind === 'software' && p.download) || (p.kind === 'software' && p.paddlePrice && (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PADDLE_CLIENT_TOKEN) ? 'available' : p.kind === 'software' && p.beta ? 'beta' : 'soon'
 export const STATUS_ORDER: Record<Status, number> = { available: 0, beta: 1, soon: 2 }

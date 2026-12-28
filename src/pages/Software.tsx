@@ -29,9 +29,10 @@ export function SoftwareIndex() {
   const [area, choose] = useArea()
   const shown = software
     .filter((p) => area === 'all' || p.area === area)
-    .sort((a, b) => STATUS_ORDER[statusOf(a)] - STATUS_ORDER[statusOf(b)])
-  const out = shown.filter((p) => statusOf(p) !== 'soon')
-  const soon = shown.filter((p) => statusOf(p) === 'soon')
+    .sort((a, b) => Number(!!b.spotlight) - Number(!!a.spotlight) || STATUS_ORDER[statusOf(a)] - STATUS_ORDER[statusOf(b)])
+  // shown large: what's out, and anything in the spotlight before it is (first)
+  const out = shown.filter((p) => p.spotlight || statusOf(p) !== 'soon')
+  const soon = shown.filter((p) => !p.spotlight && statusOf(p) === 'soon')
   const areas: { id: Area; title: string; count: number }[] = [
     { id: 'all', title: 'All', count: software.length },
     ...SOFTWARE_AREAS.map((a) => ({ id: a.id, title: a.title, count: software.filter((p) => p.area === a.id).length })),

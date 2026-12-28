@@ -76,8 +76,9 @@ function Opening() {
 /* 01 — Software: what's out, each with its real interface; what's coming, in a quiet list below */
 function SoftwareRange() {
   const range = products.filter((p): p is Software => p.kind === 'software' && !p.sample)
-  const out = range.filter((p) => statusOf(p) !== 'soon')
-  const soon = range.filter((p) => statusOf(p) === 'soon')
+  // shown large: anything in the spotlight first, then what's out
+  const out = range.filter((p) => p.spotlight || statusOf(p) !== 'soon').sort((a, b) => Number(!!b.spotlight) - Number(!!a.spotlight))
+  const soon = range.filter((p) => !p.spotlight && statusOf(p) === 'soon')
   return (
     <section className="section home-software" aria-labelledby="software-title">
       <div className="wrap">

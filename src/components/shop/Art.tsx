@@ -33,6 +33,13 @@ const wave = (x0: number, y0: number, w: number, amp: number, f: number, ph: num
   }).join(' ')
 
 const SOFTWARE_ART: Record<Software['art'], () => ReactNode> = {
+  // SINEW's mark: two rounded bars, one signal passing from one to the other
+  sinew: () => (
+    <g fill={IVORY}>
+      <path d="M150,92 L300,92 L196,182 Q188,189 178,189 L150,189 Q118,189 136,168 Z" />
+      <path d="M250,211 L222,211 Q212,211 204,218 L100,308 L250,308 Q282,308 264,287 Z" />
+    </g>
+  ),
   // an LED pixel matrix with a ring of light travelling across it: a pixel-mapped effect
   pixelforge: () => (
     <>

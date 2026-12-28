@@ -114,7 +114,7 @@ const HOME_DESCRIPTION =
   'Software for artists and audio engineers, VANTA, Pixel Forge and Lumière, and sound and lighting hire with the crew to run it, from Bengaluru.'
 
 /** Preview images for the software (its logo above its real interface). */
-const SOFTWARE_IMAGE: Record<string, string> = { vanta: '/email/vanta.jpg', 'pixel-forge': '/email/pixel-forge.jpg' }
+const SOFTWARE_IMAGE: Record<string, string> = { vanta: '/email/vanta.jpg', 'pixel-forge': '/email/pixel-forge.jpg', sinew: '/shop/sinew/sinew-og.jpg' }
 
 function productMeta(site: string, p: Product): PageMeta {
   const canonical = `${site}${productPath(p)}`
