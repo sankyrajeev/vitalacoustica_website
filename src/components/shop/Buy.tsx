@@ -72,6 +72,8 @@ export function Buy({ p, option }: { p: Product; option?: string }) {
           <span>Download {p.name}</span>
           <Arrow />
         </a>
+        {/* its licence terms, from the specs, under the button */}
+        {p.specs.find(([k]) => k === 'Licence') && <p className="muted buy__note">{p.specs.find(([k]) => k === 'Licence')![1]}</p>}
       </div>
     )
 

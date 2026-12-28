@@ -315,10 +315,13 @@ export function ShopItem({ id }: { id: string }) {
               </div>
             )}
           </dl>
-          <p className="fineprint">
-            {section.note}
-            {p.kind === 'merch' ? ' Prices include GST.' : ' Prices in US dollars; tax is added at checkout where it applies.'}
-          </p>
+          {/* free software (it has a download link, or will) isn't bought: no licence-key or price note */}
+          {!(p.kind === 'software' && p.download !== undefined) && (
+            <p className="fineprint">
+              {section.note}
+              {p.kind === 'merch' ? ' Prices include GST.' : ' Prices in US dollars; tax is added at checkout where it applies.'}
+            </p>
+          )}
           {p.kind === 'software' && p.notice && <p className="fineprint">{p.notice}</p>}
         </div>
       </div>

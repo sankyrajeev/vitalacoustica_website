@@ -175,11 +175,13 @@ export const products: Product[] = [
       'A modular architecture, built to extend',
       'Streamlined, developer-focused tooling',
       'For synthesizers, audio effects, virtual instruments and standalone audio applications',
+      'Free to download and use',
     ],
     specs: [
       ['Type', 'Audio development framework'],
       ['Builds', 'Synthesizers, audio effects, virtual instruments and standalone apps'],
       ['Made for', 'Audio software developers'],
+      ['Licence', 'Free to download and use. Companies with annual revenue over US$10,000 pay a licence fee for commercial releases.'],
     ],
     screenshots: [{ src: 'shop/sinew/sinew-key.webp', caption: 'A new foundation for audio software.' }],
   },
